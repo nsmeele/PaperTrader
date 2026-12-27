@@ -5,7 +5,7 @@ namespace PaperTrader.Web.Trading;
 
 public sealed class AccountRow { public int Id { get; set; } public decimal Cash { get; set; } public DateOnly? Day { get; set; } public decimal DayStart { get; set; } }
 public sealed class PositionRow { public required string Symbol { get; set; } public decimal Quantity { get; set; } public decimal AveragePrice { get; set; } }
-public sealed class BotRow { public required string Symbol { get; set; } public required string Strategy { get; set; } public bool Blocked { get; set; } }
+public sealed class BotRow { public required string Symbol { get; set; } public required string Strategy { get; set; } public bool Blocked { get; set; } public bool TakeProfit { get; set; } public bool TrailingStop { get; set; } public decimal? Peak { get; set; } }
 public sealed class ValueRow { public int Id { get; set; } public DateTimeOffset Time { get; set; } public decimal Value { get; set; } }
 public sealed class FillRow
 {
@@ -50,10 +50,16 @@ public sealed class TradingDb(DbContextOptions<TradingDb> options) : DbContext(o
 }
 
 /// <param name="Blocked">Set after a stop-loss or manual sale: no new purchase until the signal has dropped once.</param>
-public sealed record BotState(string Strategy, bool Blocked);
+/// <param name="Peak">Highest price seen while holding the position; null without one.</param>
+public sealed record BotState(string Strategy, bool Blocked, BotExits Exits = default, decimal? Peak = null);
+
+/// <summary>Extra reasons to sell, checked at every new price.</summary>
+/// <param name="TakeProfit">Sell at a fixed profit.</param>
+/// <param name="TrailingStop">Sell once the price falls a fixed share below its peak.</param>
+public readonly record struct BotExits(bool TakeProfit, bool TrailingStop);
 
 /// <summary>Stored as a number, so only add new ones at the end.</summary>
-public enum BotEventKind { Started, Stopped, Waiting, Holding, Blocked, Paused, NoCash, Bought, Sold, StopLoss, SoldByUser }
+public enum BotEventKind { Started, Stopped, Waiting, Holding, Blocked, Paused, NoCash, Bought, Sold, StopLoss, SoldByUser, TakeProfit, TrailingStop, Changed }
 
 /// <summary>One line in the bot logbook.</summary>
 /// <param name="Day">Last completed day the bot had seen; null if it had no usable price history.</param>
@@ -87,6 +93,11 @@ public sealed class AccountStore(IDbContextFactory<TradingDb> factory)
                 "Time" TEXT NOT NULL, "Symbol" TEXT NOT NULL, "Strategy" TEXT NOT NULL, "Kind" INTEGER NOT NULL,
                 "Day" TEXT NULL, "Now" REAL NOT NULL, "Limit" REAL NOT NULL, "Amount" TEXT NOT NULL)
             """);
+        // The same goes for the columns behind the extra reasons to sell.
+        var columns = db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('Bots')").ToHashSet();
+        if (!columns.Contains("TakeProfit")) db.Database.ExecuteSqlRaw("""ALTER TABLE "Bots" ADD COLUMN "TakeProfit" INTEGER NOT NULL DEFAULT 0""");
+        if (!columns.Contains("TrailingStop")) db.Database.ExecuteSqlRaw("""ALTER TABLE "Bots" ADD COLUMN "TrailingStop" INTEGER NOT NULL DEFAULT 0""");
+        if (!columns.Contains("Peak")) db.Database.ExecuteSqlRaw("""ALTER TABLE "Bots" ADD COLUMN "Peak" TEXT NULL""");
     }
 
     public AccountState? Load()
@@ -96,7 +107,7 @@ public sealed class AccountStore(IDbContextFactory<TradingDb> factory)
         return new AccountState(
             account.Cash,
             [.. db.Positions.AsNoTracking().AsEnumerable().Select(p => new Position(p.Symbol, p.Quantity, p.AveragePrice))],
-            db.Bots.AsNoTracking().ToDictionary(b => b.Symbol, b => new BotState(b.Strategy, b.Blocked)),
+            db.Bots.AsNoTracking().ToDictionary(b => b.Symbol, b => new BotState(b.Strategy, b.Blocked, new BotExits(b.TakeProfit, b.TrailingStop), b.Peak)),
             account.Day is { } day ? new TradingDay(day, account.DayStart) : null);
     }
 
@@ -187,6 +198,7 @@ public sealed class AccountStore(IDbContextFactory<TradingDb> factory)
             if (!bots.Remove(symbol, out var row)) db.Bots.Add(row = new BotRow { Symbol = symbol, Strategy = bot.Strategy });
             row.Strategy = bot.Strategy;
             row.Blocked = bot.Blocked;
+            (row.TakeProfit, row.TrailingStop, row.Peak) = (bot.Exits.TakeProfit, bot.Exits.TrailingStop, bot.Peak);
         }
         db.Bots.RemoveRange(bots.Values);
     }

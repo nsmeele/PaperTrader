@@ -74,6 +74,9 @@
                     </select>
                 </label>
                 <p class="muted">@(StrategyCatalog.FamilyOf(Strategy(chosen)) is { } family ? L[family.Description] : "")</p>
+                <label class="check"><input type="checkbox" checked="@Exits(chosen).TakeProfit" @onchange="e => _takeProfit = (bool)e.Value!" /> @L["Lock in profit: sell when it's up 8%"]</label>
+                <label class="check"><input type="checkbox" checked="@Exits(chosen).TrailingStop" @onchange="e => _trailingStop = (bool)e.Value!" /> @L["Protect gains: sell when it falls 5% from its highest price"]</label>
+                <p class="muted">@L["The bot checks these at every new price, so also in the middle of a day. After such a sale it waits for a new moment to buy."]</p>
                 <div class="buttons">
                     @if (chosen.Bot is null)
                     {
@@ -82,9 +85,9 @@
                     else
                     {
                         <button type="button" disabled="@_busy" @onclick="StopBot">@L["Stop bot"]</button>
-                        @if (Strategy(chosen) != chosen.Bot)
+                        @if (Strategy(chosen) != chosen.Bot || Exits(chosen) != chosen.Exits)
                         {
-                            <button disabled="@_busy">@L["Use this rule"]</button>
+                            <button disabled="@_busy">@L["Save changes"]</button>
                         }
                     }
                 </div>
@@ -104,6 +107,7 @@
     private string Symbol => View.Instrument.Symbol;
     private decimal _amount = 1000;
     private string? _strategy;
+    private bool? _takeProfit, _trailingStop;
     private Notice? _notice;
     private bool _busy;
 
@@ -112,6 +116,8 @@
 
     private string Strategy(InstrumentView i) =>
         _strategy ?? i.Bot ?? StrategyCatalog.All[0].Default.Name;
+
+    private BotExits Exits(InstrumentView i) => new(_takeProfit ?? i.Exits.TakeProfit, _trailingStop ?? i.Exits.TrailingStop);
 
     private static IEnumerable<string> BotChoices(string? current)
     {
@@ -139,8 +145,9 @@
     private Task StartBot()
     {
         var symbol = Symbol;
-        var strategy = Strategy(Engine.Snapshot!.Instruments.First(i => i.Instrument.Symbol == symbol));
-        return Run(() => Engine.SetBotAsync(symbol, strategy), () => L["The bot is running: {0}.", BotText.Label(L, strategy)]);
+        var view = Engine.Snapshot!.Instruments.First(i => i.Instrument.Symbol == symbol);
+        var (strategy, exits) = (Strategy(view), Exits(view));
+        return Run(() => Engine.SetBotAsync(symbol, strategy, exits), () => L["The bot is running: {0}.", BotText.Label(L, strategy)]);
     }
 
     private Task StopBot()

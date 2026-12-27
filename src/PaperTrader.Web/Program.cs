@@ -32,6 +32,7 @@ builder.Services.AddSingleton(services => new YahooClient(
 builder.Services.AddSingleton<TradingEngine>();
 builder.Services.AddHostedService(services => services.GetRequiredService<TradingEngine>());
 builder.Services.AddHostedService<HistoryFeed>();
+builder.Services.AddHostedService<HourFeed>();
 builder.Services.AddHostedService<YahooFeed>();
 builder.Services.AddHostedService<CoinbaseFeed>();
 

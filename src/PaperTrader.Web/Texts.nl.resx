@@ -63,7 +63,6 @@
   <data name="Rule" xml:space="preserve"><value>Regel</value></data>
   <data name="Start bot" xml:space="preserve"><value>Bot starten</value></data>
   <data name="Stop bot" xml:space="preserve"><value>Bot stoppen</value></data>
-  <data name="Use this rule" xml:space="preserve"><value>Deze regel gebruiken</value></data>
   <data name="This clears all positions, bots and orders. You can't undo it." xml:space="preserve"><value>Hiermee wis je al je bezit, bots en orders. Je kunt dit niet terugdraaien.</value></data>
   <data name="Clear everything" xml:space="preserve"><value>Alles wissen</value></data>
   <data name="Cancel" xml:space="preserve"><value>Annuleren</value></data>
@@ -274,6 +273,8 @@
   <data name="Your portfolio" xml:space="preserve"><value>Je portefeuille</value></data>
   <data name="Price over time" xml:space="preserve"><value>Prijs door de tijd</value></data>
   <data name="Period" xml:space="preserve"><value>Periode</value></data>
+  <data name="Day" xml:space="preserve"><value>Dag</value></data>
+  <data name="There are no prices for this day yet." xml:space="preserve"><value>Er zijn nog geen prijzen van deze dag.</value></data>
   <data name="Month" xml:space="preserve"><value>Maand</value></data>
   <data name="Year" xml:space="preserve"><value>Jaar</value></data>
   <data name="5 years" xml:space="preserve"><value>5 jaar</value></data>
@@ -281,4 +282,27 @@
   <data name="What you have of it" xml:space="preserve"><value>Wat je ervan hebt</value></data>
   <data name="What the bot is doing" xml:space="preserve"><value>Wat de bot doet</value></data>
   <data name="Your orders" xml:space="preserve"><value>Je orders</value></data>
+  <data name="Bot, to lock in profit" xml:space="preserve"><value>Bot, om winst vast te zetten</value></data>
+  <data name="Bot, after a fall from the highest price" xml:space="preserve"><value>Bot, na een daling vanaf de hoogste prijs</value></data>
+  <data name="Price at the end of the last hour: {0}. Average over {1} hours: {2}." xml:space="preserve"><value>Prijs aan het eind van het laatste uur: {0}. Gemiddelde over {1} uur: {2}.</value></data>
+  <data name="Price at the end of the last hour: {0}. {1}% below the average over {2} hours: {3}." xml:space="preserve"><value>Prijs aan het eind van het laatste uur: {0}. {1}% onder het gemiddelde over {2} uur: {3}.</value></data>
+  <data name="It sells when the price is back at its average over {0} hours." xml:space="preserve"><value>Hij verkoopt als de prijs terug is op het gemiddelde over {0} uur.</value></data>
+  <data name="It buys when the price is more than {0}% below its average over {1} hours." xml:space="preserve"><value>Hij koopt als de prijs meer dan {0}% onder het gemiddelde over {1} uur ligt.</value></data>
+  <data name="Buys if an hour ends at about {0} or lower." xml:space="preserve"><value>Koopt als een uur eindigt op ongeveer {0} of lager.</value></data>
+  <data name="Sells if an hour ends at about {0} or higher." xml:space="preserve"><value>Verkoopt als een uur eindigt op ongeveer {0} of hoger.</value></data>
+  <data name="Sold for {0} to lock in profit: the price was up 8% or more." xml:space="preserve"><value>Verkocht voor {0} om winst vast te zetten: de prijs stond 8% of meer hoger.</value></data>
+  <data name="Sold for {0}: the price had fallen 5% or more from its highest point." xml:space="preserve"><value>Verkocht voor {0}: de prijs was 5% of meer gezakt vanaf het hoogste punt.</value></data>
+  <data name="You changed the settings." xml:space="preserve"><value>Je hebt de instellingen veranderd.</value></data>
+  <data name="It also sells if the price drops to {0}. That limit moves up when the price rises, and never down." xml:space="preserve"><value>Hij verkoopt ook als de prijs zakt tot {0}. Die grens schuift mee omhoog als de prijs stijgt, en nooit omlaag.</value></data>
+  <data name="To lock in profit, it also sells as soon as the price reaches {0}." xml:space="preserve"><value>Om winst vast te zetten verkoopt hij ook zodra de prijs {0} bereikt.</value></data>
+  <data name="Last looked at the price: {0}." xml:space="preserve"><value>Prijs voor het laatst bekeken: {0}.</value></data>
+  <data name="Based on hourly prices. The bot decides again after each new hour, so the amounts can change." xml:space="preserve"><value>Op basis van uurprijzen. De bot beslist na elk nieuw uur opnieuw, dus de bedragen kunnen veranderen.</value></data>
+  <data name="Lock in profit: sell when it's up 8%" xml:space="preserve"><value>Zet winst vast: verkoop bij 8% winst</value></data>
+  <data name="Protect gains: sell when it falls 5% from its highest price" xml:space="preserve"><value>Meeschuivende noodrem: verkoop bij 5% daling vanaf de hoogste prijs</value></data>
+  <data name="The bot checks these at every new price, so also in the middle of a day. After such a sale it waits for a new moment to buy." xml:space="preserve"><value>De bot kijkt hiernaar bij elke nieuwe prijs, dus ook midden op de dag. Na zo'n verkoop wacht hij op een nieuw koopmoment.</value></data>
+  <data name="Save changes" xml:space="preserve"><value>Wijzigingen opslaan</value></data>
+  <data name="This rule was tested on hourly prices. Those go back about two years, so the result says less than a test over ten years." xml:space="preserve"><value>Deze regel is getest op uurprijzen. Die gaan ongeveer twee jaar terug, dus de uitkomst zegt minder dan een test over tien jaar.</value></data>
+  <data name="Selling in between is an estimate: the test only knows the highest and lowest price of each day or hour, not which came first." xml:space="preserve"><value>Tussentijds verkopen is een schatting: de test kent alleen de hoogste en laagste prijs van elke dag of elk uur, niet welke het eerst kwam.</value></data>
+  <data name="Day trading" xml:space="preserve"><value>Daghandel</value></data>
+  <data name="Looks every hour. Buys after a small dip and sells once the price is back at its recent average." xml:space="preserve"><value>Kijkt elk uur. Koopt na een kleine daling en verkoopt zodra de prijs terug is op het gemiddelde van de laatste tijd.</value></data>
 </root>

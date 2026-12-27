@@ -46,6 +46,8 @@ public static class BotText
         Momentum m => L["Last closing price: {0}. The price {1} days earlier: {2}.", Price(r.Now), m.Days, Price(r.Limit)],
         BelowAverage b when held => L["Last closing price: {0}. Average over {1} days: {2}.", Price(r.Now), b.Days, Price(r.Limit)],
         BelowAverage b => L["Last closing price: {0}. {1}% below the average over {2} days: {3}.", Price(r.Now), b.Percent, b.Days, Price(r.Limit)],
+        HourlyDip h when held => L["Price at the end of the last hour: {0}. Average over {1} hours: {2}.", Price(r.Now), h.Hours, Price(r.Limit)],
+        HourlyDip h => L["Price at the end of the last hour: {0}. {1}% below the average over {2} hours: {3}.", Price(r.Now), h.Percent, h.Hours, Price(r.Limit)],
         Streak when held => L["Rising days in a row: {0}.", (int)r.Now],
         Streak => L["Falling days in a row: {0}.", (int)r.Now],
         _ => "",
@@ -64,14 +66,18 @@ public static class BotText
         Momentum m => L["It buys when the price is higher than {0} days earlier.", m.Days],
         BelowAverage b when held => L["It sells when the price is back at its average over {0} days.", b.Days],
         BelowAverage b => L["It buys when the price is more than {0}% below its average over {1} days.", b.Percent, b.Days],
+        HourlyDip h when held => L["It sells when the price is back at its average over {0} hours.", h.Hours],
+        HourlyDip h => L["It buys when the price is more than {0}% below its average over {1} hours.", h.Percent, h.Hours],
         Streak s when held => L["It sells when the number of rising days in a row reaches {0}.", s.Rises],
         Streak s => L["It buys when the number of falling days in a row reaches {0}.", s.Falls],
         _ => "",
     };
 
     /// <summary>The price at which the bot trades.</summary>
-    public static string TriggerPrice(IStringLocalizer L, Trigger t, bool held) => (held, t.Days > 1, t.Above) switch
+    public static string TriggerPrice(IStringLocalizer L, Trigger t, bool held, bool hourly = false) => (held, t.Days > 1, t.Above) switch
     {
+        (false, _, _) when hourly => L["Buys if an hour ends at about {0} or lower.", Format.PriceRough((decimal)t.Price)],
+        (true, _, _) when hourly => L["Sells if an hour ends at about {0} or higher.", Format.PriceRough((decimal)t.Price)],
         (false, false, true) => L["Buys if a day closes at about {0} or higher.", Format.PriceRough((decimal)t.Price)],
         (false, false, false) => L["Buys if a day closes at about {0} or lower.", Format.PriceRough((decimal)t.Price)],
         (false, true, _) => L["Buys if the price stays at about {0} or higher for {1} days.", Format.PriceRough((decimal)t.Price), t.Days],
@@ -100,6 +106,9 @@ public static class BotText
         BotEventKind.Bought => L["Bought for {0}.", Format.Euro(e.Amount)],
         BotEventKind.Sold => L["Sold for {0}, because its rule said so.", Format.Euro(e.Amount)],
         BotEventKind.StopLoss => L["Sold for {0} to limit losses: the price was down 10% or more.", Format.Euro(e.Amount)],
+        BotEventKind.TakeProfit => L["Sold for {0} to lock in profit: the price was up 8% or more.", Format.Euro(e.Amount)],
+        BotEventKind.TrailingStop => L["Sold for {0}: the price had fallen 5% or more from its highest point.", Format.Euro(e.Amount)],
+        BotEventKind.Changed => L["You changed the settings."],
         BotEventKind.SoldByUser => L["You sold the position yourself. The bot now waits for a new moment to buy."],
         _ => "",
     };

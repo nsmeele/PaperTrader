@@ -4,6 +4,7 @@
 @{
     var i = View;
     var held = i.Position is not null;
+    var hourly = StrategyCatalog.Find(i.Bot!) is { Hourly: true };
 }
 <div class="bot">
     @if (Named)
@@ -14,7 +15,7 @@
     @if (i.Trigger is { } trigger)
     {
         <p class="status">@BotText.Status(L, i.BotStatus)</p>
-        <p class="plan">@BotText.TriggerPrice(L, trigger, held)</p>
+        <p class="plan">@BotText.TriggerPrice(L, trigger, held, hourly)</p>
     }
     else
     {
@@ -28,7 +29,7 @@
     {
         @if (i.Trigger is { } target)
         {
-            var track = PriceTrack.Of(quote.Price, (decimal)target.Price, i.StopLossPrice);
+            var track = PriceTrack.Of(quote.Price, (decimal)target.Price, i.FloorPrice);
             @* Only a picture of the amounts in the text around it. *@
             <div class="track" aria-hidden="true">
                 @if (BotText.ToGo(L, target, quote.Price) != "")
@@ -55,9 +56,19 @@
             }
         </dl>
     }
-    @if (i.StopLossPrice is { } stop)
+    @if (i.FloorPrice is { } stop)
     {
-        <p class="is-stop">@L["To limit losses, it also sells if the price drops to {0}.", Format.Price(stop)]</p>
+        <p class="is-stop">@(stop == i.TrailingStopPrice
+            ? L["It also sells if the price drops to {0}. That limit moves up when the price rises, and never down.", Format.Price(stop)]
+            : L["To limit losses, it also sells if the price drops to {0}.", Format.Price(stop)])</p>
+    }
+    @if (i.TakeProfitPrice is { } profit)
+    {
+        <p>@L["To lock in profit, it also sells as soon as the price reaches {0}.", Format.Price(profit)]</p>
+    }
+    @if (i.Checked is { } time)
+    {
+        <p class="muted">@L["Last looked at the price: {0}.", Format.MomentExact(time)]</p>
     }
     @if (i.BotView is { } view)
     {
@@ -65,7 +76,9 @@
             <summary>@L["How this bot decides"]</summary>
             <p>@BotText.Rule(L, i.Bot!, view.Reading, held)</p>
             <p>@BotText.Facts(L, i.Bot!, view.Reading, held)</p>
-            <p class="muted">@L["Based on daily prices up to {0}. The bot looks again after each new day, so the amounts can change.", Format.Date(view.Day)]</p>
+            <p class="muted">@(hourly
+                ? L["Based on hourly prices. The bot decides again after each new hour, so the amounts can change."]
+                : L["Based on daily prices up to {0}. The bot looks again after each new day, so the amounts can change.", Format.Date(view.Day)])</p>
         </details>
     }
 </div>

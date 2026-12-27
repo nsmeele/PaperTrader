@@ -17,6 +17,9 @@ public interface IStrategy
     /// <summary>True when a fall is the reason to buy and a rise the reason to sell.</summary>
     bool BuysOnFall => false;
 
+    /// <summary>True when it decides on completed hours; the closes it receives are then hourly.</summary>
+    bool Hourly => false;
+
     bool WantsLong(ReadOnlySpan<double> closes, bool isLong);
 
     /// <summary>The numbers behind the signal, to explain it. Needs as many closes as the signal itself.</summary>
@@ -134,6 +137,27 @@ public sealed record Streak(int Falls, int Rises) : IStrategy
     }
 }
 
+/// <summary>Day trading: buy a small dip below the average of the last hours, sell once the price is back at it.</summary>
+public sealed record HourlyDip(int Hours, int Percent) : IStrategy
+{
+    public string Name => $"Hourly dip {Hours} ({Percent}%)";
+    public int Warmup => Hours;
+    public bool BuysOnFall => true;
+    public bool Hourly => true;
+
+    public Reading Read(ReadOnlySpan<double> closes, bool isLong)
+    {
+        var average = Indicators.Average(closes[^Hours..]);
+        return new(closes[^1], isLong ? average : average * (1 - Percent / 100d));
+    }
+
+    public bool WantsLong(ReadOnlySpan<double> closes, bool isLong)
+    {
+        var (last, limit) = Read(closes, isLong);
+        return last < limit;
+    }
+}
+
 public static class Indicators
 {
     /// <summary>Number of days up to the last one that all closed higher, or all lower, than the day before.</summary>
@@ -195,6 +219,8 @@ public static class Indicators
 
 public sealed record StrategyFamily(string Id, string Name, string Description, IStrategy Default, IReadOnlyList<IStrategy> Variants)
 {
+    public bool Hourly => Default.Hourly;
+
     public IStrategy? Find(string name) => Variants.Prepend(Default).FirstOrDefault(s => s.Name == name);
 }
 
@@ -233,7 +259,15 @@ public static class StrategyCatalog
             [.. from falls in new[] { 2, 3, 4, 5 }
                 from rises in new[] { 1, 2, 3 }
                 select new Streak(falls, rises)]),
+        new("hourly", "Day trading", "Looks every hour. Buys after a small dip and sells once the price is back at its recent average.",
+            new HourlyDip(24, 2),
+            [.. from hours in new[] { 12, 24, 48 }
+                from percent in new[] { 1, 2, 3 }
+                select new HourlyDip(hours, percent)]),
     ];
+
+    /// <summary>The families that decide once a day, and can be compared over the same ten years.</summary>
+    public static readonly IReadOnlyList<StrategyFamily> Daily = [.. All.Where(f => !f.Hourly)];
 
     public static StrategyFamily Get(string id) => All.First(f => f.Id == id);
 

@@ -32,6 +32,9 @@ public static class Format
     public static string Date(DateOnly d) => d.ToString("d MMM yyyy", Culture);
     public static string Moment(DateTimeOffset t) => Local(t).ToString(MomentPattern, Culture);
 
+    /// <summary>With seconds, for something that happens all the time.</summary>
+    public static string MomentExact(DateTimeOffset t) => Local(t).ToString(MomentPattern + ":ss", Culture);
+
     public static string Tone(double v) => Math.Round(v, 3) switch { > 0 => "up", < 0 => "down", _ => "" };
     public static string Tone(decimal v) => Tone((double)v);
     public static DateTimeOffset Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, TradingEngine.TimeZone);

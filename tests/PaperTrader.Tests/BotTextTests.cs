@@ -83,6 +83,10 @@ public sealed class BotTextTests : IDisposable
         Assert.Equal("Breakout 55/20", OrderReason.StrategyOf("Bot: Breakout 55/20"));
         Assert.Null(OrderReason.StrategyOf(OrderReason.Manual));
         Assert.Null(OrderReason.StrategyOf(OrderReason.StopLoss));
+        Assert.Equal("Bot: take profit", OrderReason.TakeProfit);
+        Assert.Equal("Bot: trailing stop", OrderReason.TrailingStop);
+        Assert.Null(OrderReason.StrategyOf(OrderReason.TakeProfit));
+        Assert.Null(OrderReason.StrategyOf(OrderReason.TrailingStop));
     }
 
     private static InstrumentView View(BotStatus status, bool canTrade, decimal maxBuy) =>

@@ -30,7 +30,7 @@
                     <thead>
                         <tr>
                             <th>Name</th><th>Since</th><th class="n">Buy and hold</th>
-                            @foreach (var f in StrategyCatalog.All)
+                            @foreach (var f in StrategyCatalog.Daily)
                             {
                                 <th class="n">@f.Name</th>
                             }
@@ -76,7 +76,7 @@
         <footer>
             <h2>The strategies</h2>
             <ul>
-                @foreach (var f in StrategyCatalog.All)
+                @foreach (var f in StrategyCatalog.Daily)
                 {
                     <li><strong>@f.Name:</strong> @f.Description</li>
                 }

@@ -1,7 +1,11 @@
 namespace PaperTrader.Core;
 
-/// <summary>One completed trading day. Prices are adjusted for dividends and splits.</summary>
-public readonly record struct Candle(DateOnly Date, double Open, double High, double Low, double Close);
+/// <summary>One completed trading day, or one completed hour. Daily prices are adjusted for dividends and splits.</summary>
+public readonly record struct Candle(DateOnly Date, double Open, double High, double Low, double Close)
+{
+    /// <summary>When the hour began; null for a day.</summary>
+    public DateTimeOffset? Hour { get; init; }
+}
 
 public readonly record struct Quote(string Symbol, decimal Price, DateTimeOffset Time);
 

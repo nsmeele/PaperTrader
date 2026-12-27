@@ -36,7 +36,7 @@ public static class ReportGenerator
     public static InstrumentReport Analyse(Instrument instrument, IReadOnlyList<Candle> candles)
     {
         if (candles.Count < Optimiser.MinimumCandles) throw new InvalidOperationException($"Only {candles.Count} days of history for {instrument.Symbol}.");
-        return new InstrumentReport(instrument, [.. StrategyCatalog.All.Select(f => (f, Optimiser.Run(candles, f, BacktestOptions.WithStopLoss)))]);
+        return new InstrumentReport(instrument, [.. StrategyCatalog.Daily.Select(f => (f, Optimiser.Run(candles, f, BacktestOptions.WithStopLoss)))]);
     }
 
     public static async Task<string> RenderAsync(IServiceProvider services, IReadOnlyList<InstrumentReport> reports, DateOnly date)

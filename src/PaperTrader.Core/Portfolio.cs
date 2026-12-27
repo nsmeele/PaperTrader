@@ -10,7 +10,8 @@ public sealed record Fill(string Symbol, Side Side, decimal Quantity, decimal Pr
     public decimal Amount => Quantity * Price;
 }
 
-public sealed record RiskLimits(decimal MaxPositionShare = 0.25m, decimal StopLoss = 0.10m, decimal MaxDailyLoss = 0.05m);
+public sealed record RiskLimits(decimal MaxPositionShare = 0.25m, decimal StopLoss = 0.10m, decimal MaxDailyLoss = 0.05m,
+    decimal TakeProfit = 0.08m, decimal TrailingStop = 0.05m);
 
 /// <summary>Raised when an order is refused; shown to the user, who may read it in another language.</summary>
 public sealed class OrderRejectedException(string template, params object[] values)
@@ -96,4 +97,10 @@ public sealed class Portfolio
 
     /// <summary>Null without a position.</summary>
     public decimal? StopLossPrice(string symbol) => Find(symbol)?.AveragePrice * (1 - _limits.StopLoss);
+
+    /// <summary>Null without a position.</summary>
+    public decimal? TakeProfitPrice(string symbol) => Find(symbol)?.AveragePrice * (1 + _limits.TakeProfit);
+
+    /// <param name="peak">The highest price since the purchase.</param>
+    public decimal TrailingStopPrice(decimal peak) => peak * (1 - _limits.TrailingStop);
 }

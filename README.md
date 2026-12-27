@@ -28,7 +28,9 @@ Run the tests with `dotnet test`.
 
 **Test** puts a strategy through its paces. It tries every variant on the first 70% of the price history, picks the best, then judges it on the remaining 30%, which played no part in the choice. The result sits next to plain buy and hold, which is often harder to beat than you'd think.
 
-The [results page](https://nsmeele.github.io/PaperTrader/) runs that same backtest for every instrument and strategy. GitHub Actions rebuilds it each week; to make one yourself, run:
+Day trading is tested on hourly prices, which go back about two years.
+
+The [results page](https://nsmeele.github.io/PaperTrader/) runs that same backtest for every instrument and every strategy that decides once a day. GitHub Actions rebuilds it each week; to make one yourself, run:
 
 ```sh
 dotnet run --project src/PaperTrader.Web --no-launch-profile -- report /path/to/folder
@@ -42,9 +44,10 @@ To add a language, put it in `Languages.All` in `Web/Texts.cs` and copy `Texts.n
 
 ## How the bots behave
 
-- They decide on completed days only, then trade at the next fresh price. The backtest works the same way, at the next day's opening price.
+- They decide on completed days only, then trade at the next fresh price. The backtest works the same way, at the next day's opening price. **Day trading** is the exception: it decides on completed hours.
 - They put no more than 25% of the account into a single instrument. The same cap applies when you buy by hand.
 - They sell once a position is down 10%, and won't buy back in until the buy signal has gone away and returned. Selling a bot's position yourself has the same effect.
+- Two extra reasons to sell can be switched on per bot: at 8% profit, and at a 5% fall from the highest price while holding. Like the stop-loss, they are checked at every new price and block buying back in until the signal has reset.
 - If the account is down 5% on the day, all buying stops, yours included.
 
 The 10% stop-loss only covers instruments run by a bot. Positions you manage yourself are yours to watch.

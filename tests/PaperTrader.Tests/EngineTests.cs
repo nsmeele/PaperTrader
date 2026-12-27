@@ -160,6 +160,111 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Take_profit_sells_during_the_day_and_blocks_reentry()
+    {
+        await _engine.SetBotAsync(Btc, Trend, new BotExits(TakeProfit: true, TrailingStop: false));
+        History(rising: true);
+        Price(100);
+        Price(108);
+        Assert.NotNull(View(await Settled()).Position); // the purchase price includes slippage
+        Price(108.1m);
+        Price(105);
+        var s = await Settled();
+        Assert.Null(View(s).Position);
+        Assert.Equal(OrderReason.TakeProfit, s.Fills[0].Reason);
+        Assert.Equal(BotEventKind.TakeProfit, s.BotEvents[0].Kind);
+        Assert.Equal(2, s.Fills.Count);
+    }
+
+    [Fact]
+    public async Task Trailing_stop_moves_up_with_the_price_and_survives_a_restart()
+    {
+        await _engine.SetBotAsync(Btc, Trend, new BotExits(TakeProfit: false, TrailingStop: true));
+        History(rising: true);
+        Price(100);
+        Assert.Equal(95, View(await Settled()).TrailingStopPrice);
+        Price(130);
+        Price(125);
+        Assert.Equal(123.5m, View(await Settled()).FloorPrice);
+        _clock.Now += TimeSpan.FromMinutes(5);
+        Price(125);
+        await Settled();
+        await Restart();
+        Price(124);
+        Assert.NotNull(View(await Settled()).Position);
+        Price(123.5m);
+        var s = await Settled();
+        Assert.Null(View(s).Position);
+        Assert.Equal(OrderReason.TrailingStop, s.Fills[0].Reason);
+    }
+
+    [Fact]
+    public async Task Without_the_extra_exits_only_the_rule_and_the_stop_loss_sell()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        Price(130);
+        Price(100);
+        Assert.NotNull(View(await Settled()).Position);
+        // Switching the trailing stop on must not sell at once because of the old peak.
+        await _engine.SetBotAsync(Btc, Trend, new BotExits(false, true));
+        var s = await Settled();
+        Assert.Equal(95, View(s).TrailingStopPrice);
+        Assert.Contains(s.BotEvents, e => e.Kind == BotEventKind.Changed);
+    }
+
+    [Fact]
+    public async Task Changing_the_exits_keeps_the_bot_blocked()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        await _engine.SellAsync(Btc);
+        await _engine.SetBotAsync(Btc, Trend, new BotExits(true, true));
+        Assert.Null(View(await Settled()).Position);
+    }
+
+    [Fact]
+    public async Task Day_trading_decides_on_hours_and_ignores_old_ones()
+    {
+        void Hours(double last)
+        {
+            var start = _clock.Now.AddHours(-24);
+            _engine.OnHours(Btc, [.. Enumerable.Range(0, 24).Select(i =>
+            {
+                var p = i == 23 ? last : 100d;
+                var hour = start.AddHours(i);
+                return new Candle(DateOnly.FromDateTime(hour.UtcDateTime), p, p, p, p) { Hour = hour };
+            })]);
+        }
+
+        await _engine.SetBotAsync(Btc, "Hourly dip 24 (2%)");
+        History(rising: true);
+        Price(100);
+        Assert.Equal(BotStatus.NoHistory, View(await Settled()).BotStatus);
+        Hours(95);
+        Assert.NotNull(View(await Settled()).Position);
+        _clock.Now += TimeSpan.FromHours(1);
+        Price(100);
+        Hours(101);
+        Assert.Null(View(await Settled()).Position);
+        _clock.Now += TimeSpan.FromHours(5);
+        Assert.Equal(BotStatus.NoHistory, View(await Settled()).BotStatus);
+    }
+
+    [Fact]
+    public async Task Databases_from_before_the_extra_exits_still_work()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        foreach (var column in new[] { "TakeProfit", "TrailingStop", "Peak" }) Sql($"ALTER TABLE Bots DROP COLUMN {column}");
+        await Restart();
+        var view = View(await Settled());
+        Assert.Equal(Trend, view.Bot);
+        Assert.Equal(default, view.Exits);
+    }
+
+    [Fact]
     public async Task Manual_sale_is_not_undone_by_the_bot()
     {
         await _engine.SetBotAsync(Btc, Trend);

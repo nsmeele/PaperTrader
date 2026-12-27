@@ -199,6 +199,8 @@ else
     {
         OrderReason.Manual => L["You"],
         OrderReason.StopLoss => L["Bot, to limit losses"],
+        OrderReason.TakeProfit => L["Bot, to lock in profit"],
+        OrderReason.TrailingStop => L["Bot, after a fall from the highest price"],
         _ => OrderReason.StrategyOf(reason) is { } strategy ? $"Bot: {BotText.Label(L, strategy)}" : reason,
     };
 

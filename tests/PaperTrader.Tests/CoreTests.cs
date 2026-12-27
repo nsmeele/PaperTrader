@@ -168,6 +168,39 @@ public class BacktesterTests
     }
 
     [Fact]
+    public void Take_profit_fills_at_the_target_or_at_a_higher_open()
+    {
+        var options = Free with { TakeProfit = 0.08 };
+        Assert.Equal(1080, Backtester.Run(Candles((100, 100, 100), (100, 100, 120), (120, 120, 200)), new Scripted(true, true), options).Curve[^1].Equity, 6);
+        Assert.Equal(1200, Backtester.Run(Candles((100, 100, 100), (100, 100, 100), (120, 120, 200)), new Scripted(true, true), options).Curve[^1].Equity, 6);
+    }
+
+    [Fact]
+    public void Trailing_stop_follows_earlier_highs_only()
+    {
+        // The rise to 200 and the low of 100 fall on the same day, so that low must not trigger a stop at 190.
+        var candles = Candles((100, 100, 100), (100, 100, 200), (200, 150, 160));
+        Assert.Equal(1900, Backtester.Run(candles, new Scripted(true, true), Free with { TrailingStop = 0.05 }).Curve[^1].Equity, 6);
+    }
+
+    [Fact]
+    public void Lower_limit_goes_first_when_both_were_hit()
+    {
+        var candles = Candles((100, 100, 100), (100, 90, 120));
+        Assert.Equal(950, Backtester.Run(candles, new Scripted(true), Free with { TakeProfit = 0.08, TrailingStop = 0.05 }).Curve[^1].Equity, 6);
+    }
+
+    [Fact]
+    public void Hours_of_one_day_become_one_point()
+    {
+        var day = new DateOnly(2024, 1, 1);
+        List<Candle> hours = [.. Enumerable.Range(0, 48).Select(i => new Candle(day.AddDays(i / 24), 100 + i, 100 + i, 100 + i, 100 + i))];
+        var result = Backtester.Run(hours, new BuyAndHold(), Free);
+        Assert.Equal([day, day.AddDays(1)], result.Curve.Select(p => p.Date));
+        Assert.Equal(1470, result.Curve[^1].Equity, 6);
+    }
+
+    [Fact]
     public void Max_drawdown_is_measured_from_the_peak()
     {
         var candles = Candles((100, 100, 100), (100, 100, 200), (200, 100, 100), (100, 100, 150));

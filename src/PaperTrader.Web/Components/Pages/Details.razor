@@ -1,6 +1,7 @@
 @page "/market/{Symbol}"
 @inherits EnginePage
 @inject HistoryStore History
+@inject YahooClient Yahoo
 @inject ILogger<Details> Log
 
 @if (_instrument is not { } instrument)
@@ -54,18 +55,31 @@ else
                 <header class="heading">
                     <h2>@L["Price over time"]</h2>
                     <div class="chips" role="group" aria-label="@L["Period"]">
+                        <button aria-pressed="@Pressed(Day)" @onclick="ShowDayAsync">@L["Day"]</button>
                         <button aria-pressed="@Pressed(30)" @onclick="() => _days = 30">@L["Month"]</button>
                         <button aria-pressed="@Pressed(365)" @onclick="() => _days = 365">@L["Year"]</button>
                         <button aria-pressed="@Pressed(1826)" @onclick="() => _days = 1826">@L["5 years"]</button>
                     </div>
                 </header>
-                @if (_failed)
+                @if (_days == Day ? _dayFailed : _failed)
                 {
                     <p class="message bad">@L["The price history couldn't be loaded. Try again later."]</p>
                 }
-                else if (_candles is null)
+                else if (_days == Day ? _day is null : _candles is null)
                 {
                     <div class="waiting" role="status"><p>@L["Loading…"]</p></div>
+                }
+                else if (_days == Day)
+                {
+                    if (DayPoints(i.Quote) is { Count: > 1 } day)
+                    {
+                        <LineChart Label="@L["Price over time"]" Prices DateFormat="@Format.MomentPattern" Baseline="PaidWithin(day, i.Position?.AveragePrice)" BaselineLabel="@L["You paid"]"
+                                   Series="@([new(L["Price"], day)])" />
+                    }
+                    else
+                    {
+                        <p>@L["There are no prices for this day yet."]</p>
+                    }
                 }
                 else if (Points(i.Quote) is { Count: > 1 } points)
                 {
@@ -120,10 +134,14 @@ else
 @code {
     [Parameter] public string Symbol { get; set; } = "";
 
+    private const int Day = 1;
+    private static readonly TimeSpan DayRefresh = TimeSpan.FromMinutes(5);
+
     private readonly CancellationTokenSource _stop = new();
     private Instrument? _instrument;
     private IReadOnlyList<Candle>? _candles;
-    private bool _failed;
+    private IReadOnlyList<PricePoint>? _day;
+    private bool _failed, _dayFailed, _followingDay;
     private int _days = 365;
 
     protected override async Task OnParametersSetAsync()
@@ -131,7 +149,13 @@ else
         var instrument = Instrument.All.FirstOrDefault(i => i.Symbol.Equals(Symbol, StringComparison.OrdinalIgnoreCase));
         if (instrument == _instrument) return;
         (_instrument, _candles, _failed) = (instrument, null, false);
+        (_day, _dayFailed) = (null, false);
         if (instrument is null) return;
+        await Task.WhenAll(LoadHistoryAsync(instrument), _days == Day ? LoadDayAsync(_stop.Token) : Task.CompletedTask);
+    }
+
+    private async Task LoadHistoryAsync(Instrument instrument)
+    {
         try
         {
             var candles = await History.GetAsync(instrument.Symbol, _stop.Token);
@@ -144,6 +168,57 @@ else
             if (instrument == _instrument) _failed = true;
         }
     }
+
+    /// <summary>Shows the day and, from the first time on, keeps its prices up to date while the page is open.</summary>
+    private async Task ShowDayAsync()
+    {
+        _days = Day;
+        if (_followingDay) return;
+        _followingDay = true;
+        var stop = _stop.Token;
+        using var timer = new PeriodicTimer(DayRefresh);
+        try
+        {
+            do
+            {
+                await LoadDayAsync(stop);
+                StateHasChanged();
+            } while (await timer.WaitForNextTickAsync(stop));
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+
+    private async Task LoadDayAsync(CancellationToken stop)
+    {
+        if (_instrument is not { } instrument) return;
+        try
+        {
+            var day = await Yahoo.GetDayAsync(instrument, stop);
+            if (instrument == _instrument) (_day, _dayFailed) = (day, false);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            Log.LogWarning(e, "No day prices for {Symbol}", instrument.Symbol);
+            // Prices from a few minutes ago are better than none.
+            if (instrument == _instrument) _dayFailed = _day is null;
+        }
+    }
+
+    /// <summary>The prices of the day, ending at the price now.</summary>
+    private List<(DateTime, double)> DayPoints(Quote? quote)
+    {
+        if (_day is not { Count: > 0 } day) return [];
+        List<(DateTime, double)> points = [.. day.Select(p => (Format.Local(p.Time).DateTime, p.Price))];
+        // Just after opening the quote can be a day ahead of the other prices.
+        if (quote is { } now && now.Time > day[^1].Time && (_instrument!.IsCrypto || Format.Local(now.Time).Date == points[^1].Item1.Date))
+            points.Add((Format.Local(now.Time).DateTime, (double)now.Price));
+        return points;
+    }
+
+    /// <summary>The price paid, unless it is outside the prices of the day: making room for it would flatten the line.</summary>
+    private static double? PaidWithin(List<(DateTime, double Price)> points, decimal? paid) =>
+        (double?)paid is { } price && price >= points.Min(p => p.Price) && price <= points.Max(p => p.Price) ? price : null;
 
     /// <summary>The closing prices in the chosen period, ending at the price now.</summary>
     private List<(DateTime, double)> Points(Quote? quote)

@@ -1,9 +1,19 @@
 namespace PaperTrader.Core;
 
-public sealed record BacktestOptions(double StartCapital = 10_000, CostModel? Costs = null, double? StopLoss = null)
+public sealed record BacktestOptions(double StartCapital = 10_000, CostModel? Costs = null, double? StopLoss = null,
+    double? TakeProfit = null, double? TrailingStop = null)
 {
     /// <summary>Limits losses at the same point as the bots do.</summary>
     public static readonly BacktestOptions WithStopLoss = new(StopLoss: (double)new RiskLimits().StopLoss);
+
+    /// <summary>The chosen exits, at the same points as the bots use.</summary>
+    public static BacktestOptions With(bool stopLoss, bool takeProfit, bool trailingStop)
+    {
+        var limits = new RiskLimits();
+        return new(StopLoss: stopLoss ? (double)limits.StopLoss : null,
+            TakeProfit: takeProfit ? (double)limits.TakeProfit : null,
+            TrailingStop: trailingStop ? (double)limits.TrailingStop : null);
+    }
 
     public CostModel EffectiveCosts => Costs ?? new CostModel();
 }
@@ -35,7 +45,7 @@ public static class Backtester
         var closes = candles.Select(c => c.Close).ToArray();
         var costs = options.EffectiveCosts;
         var cash = options.StartCapital;
-        double shares = 0, entryPrice = 0, costsPaid = 0;
+        double shares = 0, entryPrice = 0, peak = 0, costsPaid = 0;
         var orders = 0;
         var stoppedOut = false;
         var curve = new List<EquityPoint>(end - from);
@@ -62,6 +72,7 @@ public static class Backtester
                 shares = cash / (entryPrice * (1 + costs.Fee));
                 costsPaid += shares * entryPrice * costs.Fee + shares * (entryPrice - today.Open);
                 cash = 0;
+                peak = entryPrice;
                 orders++;
             }
             else if (!wantsLong && shares > 0)
@@ -69,13 +80,30 @@ public static class Backtester
                 Sell(today.Open);
             }
 
-            if (shares > 0 && options.StopLoss is { } stop && today.Low <= entryPrice * (1 - stop))
+            if (shares > 0)
             {
-                // A gap below the stop fills at the open, not at the stop price.
-                Sell(Math.Min(today.Open, entryPrice * (1 - stop)));
-                stoppedOut = true;
+                // A candle doesn't tell whether its high or its low came first. So the peak only counts earlier candles,
+                // and when both limits were hit the lower one is assumed to be first.
+                var floor = Math.Max(
+                    options.StopLoss is { } stop ? entryPrice * (1 - stop) : 0,
+                    options.TrailingStop is { } trail ? peak * (1 - trail) : 0);
+                var target = options.TakeProfit is { } profit ? entryPrice * (1 + profit) : double.PositiveInfinity;
+                if (today.Low <= floor)
+                {
+                    // A gap below the stop fills at the open, not at the stop price.
+                    Sell(Math.Min(today.Open, floor));
+                    stoppedOut = true;
+                }
+                else if (today.High >= target)
+                {
+                    Sell(Math.Max(today.Open, target));
+                    stoppedOut = true;
+                }
+                else peak = Math.Max(peak, today.High);
             }
 
+            // One point per day, also when the candles are hours.
+            if (curve.Count > 0 && curve[^1].Date == today.Date) curve.RemoveAt(curve.Count - 1);
             curve.Add(new EquityPoint(today.Date, cash + shares * today.Close));
         }
 
@@ -142,6 +170,6 @@ public static class Optimiser
             strategy, results.Length, candles[split].Date,
             results[best],
             Backtester.Run(candles, strategy, options, split),
-            Backtester.Run(candles, new BuyAndHold(), options with { StopLoss = null }, split));
+            Backtester.Run(candles, new BuyAndHold(), options with { StopLoss = null, TakeProfit = null, TrailingStop = null }, split));
     }
 }
