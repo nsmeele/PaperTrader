@@ -1,5 +1,7 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using PaperTrader.Core;
 using PaperTrader.Web.Market;
 
@@ -28,6 +30,67 @@ public class FeedTests
         Assert.Equal(46144.06m, update!.Quote.Price);
         Assert.Equal(46658.65m, update.Reference);
         Assert.Null(CoinbaseFeed.Parse(Encoding.UTF8.GetBytes("""{"type":"heartbeat","product_id":"BTC-EUR"}""")));
+    }
+
+    [Fact]
+    public void Coinbase_errors_are_not_ignored()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            CoinbaseFeed.Parse(Encoding.UTF8.GetBytes("""{"type":"error","message":"Failed to subscribe"}""")));
+        Assert.Equal("Failed to subscribe", error.Message);
+    }
+
+    [Theory]
+    [InlineData(""","chartPreviousClose":98.5""", 98.5)]
+    [InlineData("", null)]
+    public void Yahoo_quote_is_parsed_with_or_without_a_previous_close(string previous, double? reference)
+    {
+        using var json = JsonDocument.Parse(
+            """{"chart":{"result":[{"meta":{"regularMarketPrice":101.25,"regularMarketTime":1767254400""" + previous + "}}]}}");
+        var update = YahooClient.ParseQuote(json.RootElement, "ASML.AS");
+        Assert.Equal(new Quote("ASML.AS", 101.25m, new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero)), update.Quote);
+        Assert.Equal((decimal?)reference, update.Reference);
+    }
+
+    private sealed class FakeYahoo : HttpMessageHandler
+    {
+        public int Requests;
+        public bool Down;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests++;
+            return Task.FromResult(Down ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : new HttpResponseMessage
+            {
+                Content = new StringContent("""
+                    {"chart":{"result":[{"meta":{"gmtoffset":0},"timestamp":[1767254400],
+                    "indicators":{"quote":[{"open":[100],"high":[100],"low":[100],"close":[100]}],"adjclose":[{"adjclose":[100]}]}}]}}
+                    """),
+            });
+        }
+    }
+
+    [Fact]
+    public async Task History_is_cached_refreshed_and_kept_when_yahoo_is_down()
+    {
+        var clock = new Clock();
+        using var yahoo = new FakeYahoo();
+        using var http = new HttpClient(yahoo) { BaseAddress = new Uri("https://yahoo.test/") };
+        var store = new HistoryStore(new YahooClient(http, clock), clock, NullLogger<HistoryStore>.Instance);
+
+        Assert.Single(await store.GetAsync("ASML.AS", default));
+        await store.GetAsync("ASML.AS", default);
+        Assert.Equal(1, yahoo.Requests);
+
+        clock.Now += TimeSpan.FromHours(1);
+        await store.GetAsync("ASML.AS", default);
+        Assert.Equal(2, yahoo.Requests);
+
+        clock.Now += TimeSpan.FromHours(1);
+        yahoo.Down = true;
+        Assert.Single(await store.GetAsync("ASML.AS", default));
+        Assert.Equal(3, yahoo.Requests);
+        await Assert.ThrowsAsync<HttpRequestException>(() => store.GetAsync("INGA.AS", default));
     }
 
     [Fact]

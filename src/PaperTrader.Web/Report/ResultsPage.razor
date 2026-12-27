@@ -113,6 +113,5 @@
     }
 
     /// <summary>One point per week is plenty at this size.</summary>
-    private static LineChart.Line Line(string name, BacktestResult r) => new(name,
-        [.. r.Curve.Where((_, i) => i % 5 == 0 || i == r.Curve.Count - 1).Select(p => (p.Date.ToDateTime(TimeOnly.MinValue), p.Equity))]);
+    private static LineChart.Line Line(string name, BacktestResult r) => LineChart.Equity(name, r, every: 5);
 }

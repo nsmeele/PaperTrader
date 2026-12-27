@@ -7,16 +7,16 @@ using PaperTrader.Web.Trading;
 
 namespace PaperTrader.Tests;
 
+internal sealed class Clock : TimeProvider
+{
+    public DateTimeOffset Now = new(2026, 6, 10, 12, 0, 0, TimeSpan.Zero);
+    public override DateTimeOffset GetUtcNow() => Now;
+}
+
 public sealed class EngineTests : IAsyncLifetime
 {
     private const string Btc = "BTC-EUR";
     private const string Trend = "Moving averages 5/50";
-
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Now = new(2026, 6, 10, 12, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     private sealed class Factory(string connection) : IDbContextFactory<TradingDb>
     {
@@ -62,10 +62,20 @@ public sealed class EngineTests : IAsyncLifetime
         })]);
     }
 
-    /// <summary>The engine handles its queue in order, so everything queued before this has been processed.</summary>
+    private async Task Restart()
+    {
+        await _engine.StopAsync(default);
+        _engine = NewEngine();
+        await _engine.StartAsync(default);
+    }
+
+    /// <summary>
+    /// The engine handles its queue in order, so everything queued before this has been processed. An engine that
+    /// failed to start never answers; the time limit turns that into a failed test.
+    /// </summary>
     private async Task<EngineSnapshot> Settled()
     {
-        await _engine.SetBotAsync("ETH-EUR", null);
+        await _engine.SetBotAsync("ETH-EUR", null).WaitAsync(TimeSpan.FromSeconds(10));
         return _engine.Snapshot!;
     }
 
@@ -77,13 +87,13 @@ public sealed class EngineTests : IAsyncLifetime
         Price(100);
         await _engine.BuyAsync(Btc, 1000);
         await _engine.SetBotAsync(Btc, Trend);
-        await _engine.StopAsync(default);
+        var position = View(await Settled()).Position;
+        await Restart();
 
-        _engine = NewEngine();
-        await _engine.StartAsync(default);
         var s = await Settled();
         Assert.InRange(s.Cash, 9000m, 9000.01m);
-        Assert.NotNull(View(s).Position);
+        Assert.NotNull(position);
+        Assert.Equal(position, View(s).Position);
         Assert.Equal(Trend, View(s).Bot);
         Assert.Single(s.Fills);
     }
@@ -193,15 +203,219 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Bot_logs_a_check_once_per_day_and_explains_it()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: false);
+        Price(100);
+        Price(101);
+        var s = await Settled();
+        Assert.Equal([BotEventKind.Waiting, BotEventKind.Started], s.BotEvents.Select(e => e.Kind));
+        var reading = View(s).BotView!.Reading;
+        Assert.Equal(reading, s.BotEvents[0].Reading);
+        Assert.True(reading.Now < reading.Limit);
+
+        _clock.Now += TimeSpan.FromDays(1);
+        History(rising: false);
+        Price(100);
+        Assert.Equal(3, (await Settled()).BotEvents.Count);
+    }
+
+    [Fact]
+    public async Task Bot_logbook_covers_orders_and_survives_a_restart()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        Assert.InRange(View(await Settled()).StopLossPrice!.Value, 90m, 90.1m);
+        Price(89);
+        await _engine.SetBotAsync(Btc, null);
+        BotEventKind[] expected = [BotEventKind.Stopped, BotEventKind.StopLoss, BotEventKind.Bought, BotEventKind.Started];
+        var events = _engine.Snapshot!.BotEvents;
+        Assert.Equal(expected, events.Select(e => e.Kind));
+        Assert.InRange(events[2].Amount, 2490m, 2500m);
+        await Restart();
+        Assert.Equal(events, (await Settled()).BotEvents);
+    }
+
+    [Fact]
+    public async Task Databases_from_before_the_logbook_still_work()
+    {
+        await Settled();
+        Sql("DROP TABLE BotEvents");
+        await Restart();
+        await Settled();
+        await _engine.SetBotAsync(Btc, Trend);
+        Assert.Single(_store.LoadBotEvents());
+    }
+
+    [Fact]
     public async Task Reset_clears_everything()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        _clock.Now += TimeSpan.FromMinutes(5);
+        Price(100);
+        var before = await Settled();
+        Assert.NotNull(View(before).Position);
+        Assert.NotEmpty(before.BotEvents);
+        Assert.Equal(2, before.Values.Count);
+
+        await _engine.ResetAsync();
+        var s = _engine.Snapshot!;
+        Assert.Equal(10_000, s.Cash);
+        Assert.Null(View(s).Position);
+        Assert.Null(View(s).Bot);
+        Assert.Empty(s.Fills);
+        Assert.Empty(s.BotEvents);
+        // The chart starts again with one new point.
+        Assert.Equal(10_000, Assert.Single(s.Values).Value);
+
+        Assert.Empty(_store.Load()!.Positions);
+        Assert.Empty(_store.Load()!.Bots);
+        Assert.Empty(_store.LoadFills());
+        Assert.Empty(_store.LoadBotEvents());
+        Assert.Single(_store.LoadValues());
+    }
+
+    [Fact]
+    public async Task Orders_keep_their_sequence_after_a_restart()
     {
         Price(100);
         await _engine.BuyAsync(Btc, 1000);
-        await _engine.ResetAsync();
-        Assert.Equal(10_000, _engine.Snapshot!.Cash);
-        Assert.Empty(_engine.Snapshot.Fills);
-        Assert.Empty(_store.Load()!.Positions);
-        Assert.Empty(_store.LoadFills());
+        await _engine.SellAsync(Btc);
+        var fills = _engine.Snapshot!.Fills;
+        Assert.Equal([Side.Sell, Side.Buy], fills.Select(f => f.Side));
+        await Restart();
+        Assert.Equal(fills, (await Settled()).Fills);
+    }
+
+    [Fact]
+    public async Task Bot_stays_blocked_after_a_restart()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        await _engine.SellAsync(Btc);
+        await Restart();
+        History(rising: true);
+        Price(100);
+        var view = View(await Settled());
+        Assert.Null(view.Position);
+        Assert.Equal(BotStatus.Blocked, view.BotStatus);
+    }
+
+    [Fact]
+    public async Task Bot_status_follows_what_the_bot_is_doing()
+    {
+        async Task Expect(BotStatus status) => Assert.Equal(status, View(await Settled()).BotStatus);
+
+        await _engine.SetBotAsync(Btc, Trend);
+        await Expect(BotStatus.NoHistory);
+        History(rising: true);
+        await Expect(BotStatus.WantsToBuy);
+        Price(100);
+        await Expect(BotStatus.Invested);
+        _clock.Now += TimeSpan.FromMinutes(6);
+        History(rising: false);
+        await Expect(BotStatus.WantsToSell);
+        Price(100);
+        await Expect(BotStatus.Waiting);
+        History(rising: true);
+        await _engine.SellAsync(Btc);
+        await Expect(BotStatus.Blocked);
+    }
+
+    [Fact]
+    public async Task Daily_loss_pauses_bots_until_the_next_day()
+    {
+        Price(100, "ETH-EUR");
+        await _engine.BuyAsync("ETH-EUR", 2500);
+        Price(70, "ETH-EUR");
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        var s = await Settled();
+        Assert.Null(View(s).Position);
+        Assert.Equal(BotEventKind.Paused, s.BotEvents[0].Kind);
+
+        _clock.Now += TimeSpan.FromDays(1);
+        History(rising: true);
+        Price(100);
+        Assert.NotNull(View(await Settled()).Position);
+    }
+
+    [Fact]
+    public async Task Bot_skips_orders_that_are_too_small()
+    {
+        foreach (var symbol in new[] { "ETH-EUR", "ASML.AS", "ADYEN.AS", "INGA.AS" })
+        {
+            Price(100, symbol);
+            await _engine.BuyAsync(symbol, 2490);
+        }
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        var s = await Settled();
+        Assert.InRange(s.Cash, 40m, 41m);
+        Assert.Null(View(s).Position);
+        Assert.Equal(BotEventKind.NoCash, s.BotEvents[0].Kind);
+    }
+
+    [Fact]
+    public async Task Buying_by_hand_is_refused_while_a_bot_runs()
+    {
+        Price(100);
+        await _engine.SetBotAsync(Btc, Trend);
+        var error = await Assert.ThrowsAsync<OrderRejectedException>(() => _engine.BuyAsync(Btc, 1000));
+        Assert.StartsWith("A bot is running this one", error.Message);
+        Assert.Empty(_engine.Snapshot!.Fills);
+    }
+
+    [Fact]
+    public async Task Unknown_strategies_are_refused()
+    {
+        await Assert.ThrowsAsync<OrderRejectedException>(() => _engine.SetBotAsync(Btc, "No such strategy"));
+        Assert.Null(View(await Settled()).Bot);
+    }
+
+    [Fact]
+    public async Task Older_and_impossible_prices_are_ignored()
+    {
+        Price(100);
+        _engine.OnPrice(new PriceUpdate(new Quote(Btc, 90, _clock.Now.AddMinutes(-1)), null));
+        Price(0);
+        Assert.Equal(100, View(await Settled()).Quote!.Value.Price);
+    }
+
+    [Fact]
+    public async Task Day_profit_starts_again_every_day()
+    {
+        Price(100);
+        await _engine.BuyAsync(Btc, 1000);
+        Price(110);
+        // 10% of 1,000, minus the costs of buying.
+        var s = await Settled();
+        Assert.InRange(s.DayProfit, 98m, 99m);
+        Assert.Equal(s.DayProfit, View(s).Profit, 10);
+
+        _clock.Now += TimeSpan.FromDays(1);
+        Price(110);
+        Assert.Equal(0, (await Settled()).DayProfit);
+    }
+
+    [Fact]
+    public async Task Chart_gets_a_saved_point_every_five_minutes()
+    {
+        Price(100);
+        Price(101);
+        Assert.Single((await Settled()).Values);
+        _clock.Now += TimeSpan.FromMinutes(5);
+        Price(102);
+        var values = (await Settled()).Values;
+        Assert.Equal(2, values.Count);
+        Assert.Equal(values, _store.LoadValues());
     }
 
     private void Sql(string sql)

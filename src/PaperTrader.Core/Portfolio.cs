@@ -4,7 +4,11 @@ public enum Side { Buy, Sell }
 
 public sealed record Position(string Symbol, decimal Quantity, decimal AveragePrice);
 
-public sealed record Fill(string Symbol, Side Side, decimal Quantity, decimal Price, decimal Fee, decimal RealizedProfit, DateTimeOffset Time, string Reason);
+public sealed record Fill(string Symbol, Side Side, decimal Quantity, decimal Price, decimal Fee, decimal RealizedProfit, DateTimeOffset Time, string Reason)
+{
+    /// <summary>Value of the order, before the fee.</summary>
+    public decimal Amount => Quantity * Price;
+}
 
 public sealed record RiskLimits(decimal MaxPositionShare = 0.25m, decimal StopLoss = 0.10m, decimal MaxDailyLoss = 0.05m);
 
@@ -80,10 +84,16 @@ public sealed class Portfolio
         var fee = position.Quantity * price * _fee;
         Cash += position.Quantity * price - fee;
         _positions.Remove(quote.Symbol);
-        var profit = position.Quantity * (price - position.AveragePrice) - fee;
+        var profit = position.Quantity * price - fee - CostOf(position);
         return new Fill(quote.Symbol, Side.Sell, position.Quantity, price, fee, profit, quote.Time, reason);
     }
 
+    /// <summary>What was paid for a position, fee included. The average price leaves the fee out.</summary>
+    public decimal CostOf(Position position) => position.Quantity * position.AveragePrice * (1 + _fee);
+
     public bool HitsStopLoss(Quote quote) =>
-        Find(quote.Symbol) is { } p && quote.Price <= p.AveragePrice * (1 - _limits.StopLoss);
+        StopLossPrice(quote.Symbol) is { } stop && quote.Price <= stop;
+
+    /// <summary>Null without a position.</summary>
+    public decimal? StopLossPrice(string symbol) => Find(symbol)?.AveragePrice * (1 - _limits.StopLoss);
 }

@@ -27,7 +27,7 @@ public partial class TranslationTests
             .Where(f => Path.GetExtension(f) is ".razor" or ".cs")
             .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(d => d is "obj" or "bin"))
             .SelectMany(f => Used().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
-            .Concat(Instrument.All.Select(i => i.About))
+            .Concat(Instrument.All.SelectMany(i => new[] { i.About, i.Venue.Name, i.Venue.Details }))
             .Concat(StrategyCatalog.All.SelectMany(f => new[] { f.Name, f.Description }))
             .ToHashSet();
         var translations = XDocument.Load(Path.Combine(source, "PaperTrader.Web", $"Texts.{code}.resx")).Root!

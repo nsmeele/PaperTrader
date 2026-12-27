@@ -20,6 +20,19 @@ public sealed class FillRow
     public required string Reason { get; set; }
 }
 
+public sealed class BotEventRow
+{
+    public int Id { get; set; }
+    public DateTimeOffset Time { get; set; }
+    public required string Symbol { get; set; }
+    public required string Strategy { get; set; }
+    public BotEventKind Kind { get; set; }
+    public DateOnly? Day { get; set; }
+    public double Now { get; set; }
+    public double Limit { get; set; }
+    public decimal Amount { get; set; }
+}
+
 public sealed class TradingDb(DbContextOptions<TradingDb> options) : DbContext(options)
 {
     public DbSet<AccountRow> Accounts => Set<AccountRow>();
@@ -27,6 +40,7 @@ public sealed class TradingDb(DbContextOptions<TradingDb> options) : DbContext(o
     public DbSet<BotRow> Bots => Set<BotRow>();
     public DbSet<FillRow> Fills => Set<FillRow>();
     public DbSet<ValueRow> Values => Set<ValueRow>();
+    public DbSet<BotEventRow> BotEvents => Set<BotEventRow>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -37,6 +51,15 @@ public sealed class TradingDb(DbContextOptions<TradingDb> options) : DbContext(o
 
 /// <param name="Blocked">Set after a stop-loss or manual sale: no new purchase until the signal has dropped once.</param>
 public sealed record BotState(string Strategy, bool Blocked);
+
+/// <summary>Stored as a number, so only add new ones at the end.</summary>
+public enum BotEventKind { Started, Stopped, Waiting, Holding, Blocked, Paused, NoCash, Bought, Sold, StopLoss, SoldByUser }
+
+/// <summary>One line in the bot logbook.</summary>
+/// <param name="Day">Last completed day the bot had seen; null if it had no usable price history.</param>
+/// <param name="Amount">Value of the order; zero when there was none.</param>
+public sealed record BotEvent(
+    DateTimeOffset Time, string Symbol, string Strategy, BotEventKind Kind, DateOnly? Day, Reading Reading, decimal Amount);
 
 public sealed record TradingDay(DateOnly Date, decimal StartValue);
 public sealed record ValuePoint(DateTimeOffset Time, decimal Value);
@@ -51,11 +74,19 @@ public sealed class AccountStore(IDbContextFactory<TradingDb> factory)
 {
     public const int FillsKept = 50;
     public const int ValuesKept = 2000;
+    public const int BotEventsKept = 100;
 
     public void Initialise()
     {
         using var db = factory.CreateDbContext();
         db.Database.EnsureCreated();
+        // EnsureCreated skips databases that already exist, and those from before the logbook lack this table.
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "BotEvents" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_BotEvents" PRIMARY KEY AUTOINCREMENT,
+                "Time" TEXT NOT NULL, "Symbol" TEXT NOT NULL, "Strategy" TEXT NOT NULL, "Kind" INTEGER NOT NULL,
+                "Day" TEXT NULL, "Now" REAL NOT NULL, "Limit" REAL NOT NULL, "Amount" TEXT NOT NULL)
+            """);
     }
 
     public AccountState? Load()
@@ -85,8 +116,16 @@ public sealed class AccountStore(IDbContextFactory<TradingDb> factory)
             .Reverse().Select(v => new ValuePoint(v.Time, v.Value))];
     }
 
-    /// <summary>Writes the whole state and the optional fill in one transaction.</summary>
-    public void Save(AccountState state, Fill? fill = null)
+    /// <summary>Most recent first.</summary>
+    public List<BotEvent> LoadBotEvents()
+    {
+        using var db = factory.CreateDbContext();
+        return [.. db.BotEvents.AsNoTracking().OrderByDescending(e => e.Id).Take(BotEventsKept).AsEnumerable()
+            .Select(e => new BotEvent(e.Time, e.Symbol, e.Strategy, e.Kind, e.Day, new Reading(e.Now, e.Limit), e.Amount))];
+    }
+
+    /// <summary>Writes the whole state, the optional fill and the optional logbook line in one transaction.</summary>
+    public void Save(AccountState state, Fill? fill = null, BotEvent? botEvent = null)
     {
         using var db = factory.CreateDbContext();
         Write(db, state);
@@ -95,6 +134,12 @@ public sealed class AccountStore(IDbContextFactory<TradingDb> factory)
             {
                 Symbol = fill.Symbol, Side = fill.Side, Quantity = fill.Quantity, Price = fill.Price, Fee = fill.Fee,
                 RealizedProfit = fill.RealizedProfit, Time = fill.Time, Reason = fill.Reason,
+            });
+        if (botEvent is { } e)
+            db.BotEvents.Add(new BotEventRow
+            {
+                Time = e.Time, Symbol = e.Symbol, Strategy = e.Strategy, Kind = e.Kind, Day = e.Day,
+                Now = e.Reading.Now, Limit = e.Reading.Limit, Amount = e.Amount,
             });
         db.SaveChanges();
     }
@@ -113,6 +158,7 @@ public sealed class AccountStore(IDbContextFactory<TradingDb> factory)
         using var transaction = db.Database.BeginTransaction();
         db.Fills.ExecuteDelete();
         db.Values.ExecuteDelete();
+        db.BotEvents.ExecuteDelete();
         Write(db, state);
         db.SaveChanges();
         transaction.Commit();

@@ -1,0 +1,92 @@
+@* What every bot sees, what it is waiting for, and what it has done so far. *@
+
+@if (Snapshot.BotEvents.Count > 0 || Snapshot.Instruments.Any(i => i.Bot is not null))
+{
+    <section class="card">
+        <h2>@L["What your bots are doing"]</h2>
+        @foreach (var i in Snapshot.Instruments.Where(i => i.Bot is not null))
+        {
+            var held = i.Position is not null;
+            <div class="bot" @key="i.Instrument.Symbol">
+                <h3>@i.Instrument.Name<small>@BotText.Label(L, i.Bot!)</small></h3>
+                @if (i.Trigger is { } trigger)
+                {
+                    <p class="status">@BotText.Status(L, i.BotStatus)</p>
+                    <p class="plan">@BotText.TriggerPrice(L, trigger, held)</p>
+                }
+                else
+                {
+                    <p class="plan">@BotText.Status(L, i.BotStatus)</p>
+                }
+                @if (BotText.Obstacle(L, i, Snapshot.BuyingPaused) is { Length: > 0 } obstacle)
+                {
+                    <p>@obstacle</p>
+                }
+                @if (i.Quote is { } quote)
+                {
+                    <dl>
+                        <div><dt>@L["Price now"]</dt><dd>@Format.Euro(quote.Price)</dd></div>
+                        @if (i.Trigger is { } goal && BotText.ToGo(L, goal, quote.Price) is { Length: > 0 } toGo)
+                        {
+                            <div><dt>@L["Still to go"]</dt><dd>@toGo</dd></div>
+                        }
+                        @if (i.Trigger is not null && !held && i.MaxBuy >= TradingEngine.SmallestBotOrder)
+                        {
+                            <div><dt>@L["Will spend about"]</dt><dd>@Format.EuroRough(i.MaxBuy)</dd></div>
+                        }
+                    </dl>
+                }
+                @if (i.StopLossPrice is { } stop)
+                {
+                    <p>@L["To limit losses, it also sells if the price drops to {0}.", Format.Euro(stop)]</p>
+                }
+                @if (i.BotView is { } view)
+                {
+                    <details>
+                        <summary>@L["How this bot decides"]</summary>
+                        <p>@BotText.Rule(L, i.Bot!, view.Reading, held)</p>
+                        <p>@BotText.Facts(L, i.Bot!, view.Reading, held)</p>
+                        <p class="muted">@L["Based on daily prices up to {0}. The bot looks again after each new day, so the amounts can change.", Format.Date(view.Day)]</p>
+                    </details>
+                }
+            </div>
+        }
+
+        <h3>@L["Bot logbook"]</h3>
+        @if (Snapshot.BotEvents.Count == 0)
+        {
+            <p class="muted">@L["Nothing yet. The first line appears after the bot has checked the prices."]</p>
+        }
+        else
+        {
+            @Lines(Snapshot.BotEvents.Take(Shown))
+            @if (Snapshot.BotEvents.Count > Shown)
+            {
+                <details>
+                    <summary>@L["Show earlier lines"]</summary>
+                    @Lines(Snapshot.BotEvents.Skip(Shown))
+                </details>
+            }
+        }
+    </section>
+}
+
+@code {
+    private const int Shown = 5;
+
+    [Parameter, EditorRequired] public required EngineSnapshot Snapshot { get; set; }
+
+    private RenderFragment Lines(IEnumerable<BotEvent> events) =>
+        @<ul class="recent">
+            @foreach (var e in events)
+            {
+                <li>
+                    <span>
+                        <strong>@Instrument.Get(e.Symbol).Name</strong> @BotText.Event(L, e)
+                        <small>@BotText.EventFacts(L, e)</small>
+                    </span>
+                    <small class="n">@Format.Moment(e.Time)</small>
+                </li>
+            }
+        </ul>;
+}

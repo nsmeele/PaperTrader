@@ -1,4 +1,5 @@
 @page "/"
+@using System.Globalization
 @implements IDisposable
 @inject TradingEngine Engine
 
@@ -26,8 +27,8 @@ else
         </div>
         @if (s.Values.Count > 1)
         {
-            <LineChart Label="@L["Account value over time"]" DateFormat="d MMM HH:mm" Baseline="(double)TradingEngine.StartCapital"
-                       Series="@([new("Value", [.. s.Values.Select(v => (TimeZoneInfo.ConvertTime(v.Time, TradingEngine.TimeZone).DateTime, (double)v.Value))])])" />
+            <LineChart Label="@L["Account value over time"]" DateFormat="@Format.MomentPattern" Baseline="(double)TradingEngine.StartCapital"
+                       Series="@([new("Value", [.. s.Values.Select(v => (Format.Local(v.Time).DateTime, (double)v.Value))])])" />
         }
         else
         {
@@ -90,6 +91,7 @@ else
                                 <td>
                                     <button class="pick" @ref="_rows[symbol]" aria-current="@(symbol == _symbol ? "true" : null)">@i.Instrument.Name</button>
                                     <small>@L[i.Instrument.About]</small>
+                                    <small>@L[i.Instrument.Venue.Name]</small>
                                     @if (i.Position is not null || i.Bot is not null)
                                     {
                                         <small class="narrow">@(i.Position is null ? "" : L["{0} owned.", Format.Euro(i.Value)]) @(i.Bot is null ? "" : L["Bot on"])</small>
@@ -132,6 +134,8 @@ else
                 </table>
             </section>
 
+            <BotActivity Snapshot="s" />
+
             <section class="card">
                 <h2>@L["Recent orders"]</h2>
                 @if (s.Fills.Count == 0)
@@ -144,9 +148,9 @@ else
                         @foreach (var f in s.Fills.Take(5))
                         {
                             <li>
-                                <span>@(f.Side == Side.Buy ? L["Bought"] : L["Sold"]) <strong>@Instrument.Get(f.Symbol).Name</strong><small>@(f.Reason == "Manual" ? L["{0}, by you", Format.Moment(f.Time)] : L["{0}, by a bot", Format.Moment(f.Time)])</small></span>
+                                <span>@(f.Side == Side.Buy ? L["Bought"] : L["Sold"]) <strong>@Instrument.Get(f.Symbol).Name</strong><small>@(f.Reason == OrderReason.Manual ? L["{0}, by you", Format.Moment(f.Time)] : L["{0}, by a bot", Format.Moment(f.Time)])</small></span>
                                 <span class="n">
-                                    @Format.Euro(f.Quantity * f.Price)
+                                    @Format.Euro(f.Amount)
                                     @if (f.Side == Side.Sell)
                                     {
                                         <small class="@Format.Tone(f.RealizedProfit)">@(f.RealizedProfit < 0 ? L["{0} loss", Format.Euro(-f.RealizedProfit)] : L["{0} profit", Format.Euro(f.RealizedProfit)])</small>
@@ -186,6 +190,7 @@ else
                 <div>
                     <h2 id="ticket-name" tabindex="-1" @ref="_heading">@chosen.Instrument.Name</h2>
                     <p class="about">@L[chosen.Instrument.About]</p>
+                    <p class="about">@L[chosen.Instrument.Venue.Details]</p>
                     @if (chosen.Quote is { } quote)
                     {
                         <span>@Format.Euro(quote.Price) <span class="@Format.Tone(chosen.DayChange ?? 0)">@(chosen.DayChange is { } change ? L["{0} today", Format.PercentSigned((double)change)] : "")</span></span>
@@ -239,7 +244,7 @@ else
                         <form @onsubmit="Buy">
                             <label class="field">
                                 <span>@L["Amount in euros"]</span>
-                                <input type="number" inputmode="decimal" min="1" step="any" required aria-describedby="room" value="@Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => SetAmount(e.Value)" />
+                                <input type="number" inputmode="decimal" min="1" step="any" required aria-describedby="room" value="@Amount.ToString(CultureInfo.InvariantCulture)" @onchange="e => SetAmount(e.Value)" />
                             </label>
                             <div class="quick">
                                 @foreach (var preset in new[] { 250m, 500m, 1000m })
@@ -260,7 +265,7 @@ else
                     <summary>@(chosen.Bot is null ? L["Let a bot do it for me"] : L["A bot is trading this for you"])</summary>
                     @if (chosen.Bot is not null)
                     {
-                        <p><strong>@Label(chosen.Bot).</strong> @Status(chosen.BotStatus)</p>
+                        <p><strong>@BotText.Label(L, chosen.Bot).</strong> @BotText.Status(L, chosen.BotStatus)</p>
                     }
                     <form @onsubmit="StartBot">
                         <p class="muted">@L["A bot buys and sells by a fixed rule while this app is running. It uses up to 25% of your account and sells if it's down 10%."]</p>
@@ -269,11 +274,11 @@ else
                             <select value="@Strategy(chosen)" @onchange="e => _strategies[_symbol] = (string)e.Value!">
                                 @foreach (var name in BotChoices(chosen.Bot))
                                 {
-                                    <option value="@name">@Label(name)</option>
+                                    <option value="@name">@BotText.Label(L, name)</option>
                                 }
                             </select>
                         </label>
-                        <p class="muted">@(Family(Strategy(chosen)) is { } family ? L[family.Description] : "")</p>
+                        <p class="muted">@(StrategyCatalog.FamilyOf(Strategy(chosen)) is { } family ? L[family.Description] : "")</p>
                         <div class="buttons">
                             @if (chosen.Bot is null)
                             {
@@ -325,13 +330,9 @@ else
     private bool _open;
     private ElementReference? _focusNext;
 
-    private System.Globalization.CultureInfo _culture = System.Globalization.CultureInfo.CurrentCulture;
+    private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
 
-    protected override void OnInitialized()
-    {
-        _culture = System.Globalization.CultureInfo.CurrentCulture;
-        Engine.Changed += Refresh;
-    }
+    protected override void OnInitialized() => Engine.Changed += Refresh;
 
     public void Dispose() => Engine.Changed -= Refresh;
 
@@ -339,7 +340,7 @@ else
     // change of culture inside this method.
     private void Refresh() => _ = InvokeAsync(async () =>
     {
-        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.CurrentUICulture = _culture;
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = _culture;
         StateHasChanged();
         await Task.CompletedTask;
     });
@@ -369,8 +370,8 @@ else
     private decimal Amount => _amounts.GetValueOrDefault(_symbol, 1000);
 
     private void SetAmount(object? value) =>
-        _amounts[_symbol] = decimal.TryParse(value as string, System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : 0;
+        _amounts[_symbol] = decimal.TryParse(value as string, NumberStyles.Number,
+            CultureInfo.InvariantCulture, out var amount) ? amount : 0;
 
     private string Strategy(InstrumentView i) =>
         _strategies.GetValueOrDefault(i.Instrument.Symbol) ?? i.Bot ?? StrategyCatalog.All[0].Default.Name;
@@ -381,37 +382,15 @@ else
         return current is null ? names : names.Append(current).Distinct();
     }
 
-    private static StrategyFamily? Family(string strategy) =>
-        StrategyCatalog.All.FirstOrDefault(f => f.Variants.Prepend(f.Default).Any(v => v.Name == strategy));
-
-    /// <summary>The plain family name; a variant picked by a backtest keeps its settings, to tell it apart.</summary>
-    private string Label(string strategy) => Family(strategy) switch
-    {
-        null => strategy,
-        var f when f.Default.Name == strategy => L[f.Name],
-        var f => $"{L[f.Name]} ({strategy})",
-    };
-
     private string PlacedBy(string reason) => reason switch
     {
-        "Manual" => L["You"],
-        "Bot: stop-loss" => L["Bot, to limit losses"],
-        _ => reason.StartsWith("Bot: ") ? $"Bot: {Label(reason[5..])}" : reason,
-    };
-
-    private string Status(string? status) => status switch
-    {
-        "waiting for daily prices" => L["It's waiting for enough price history."],
-        "invested" => L["It has bought and is holding on for now."],
-        "waiting for a new signal" => L["It's waiting for a new moment to buy."],
-        "wants to buy" => L["It wants to buy as soon as it can."],
-        "wants to sell" => L["It wants to sell as soon as it can."],
-        "no buy signal" => L["It's waiting for a good moment to buy."],
-        _ => status ?? "",
+        OrderReason.Manual => L["You"],
+        OrderReason.StopLoss => L["Bot, to limit losses"],
+        _ => OrderReason.StrategyOf(reason) is { } strategy ? $"Bot: {BotText.Label(L, strategy)}" : reason,
     };
 
     private static string Share(decimal part, decimal whole) => whole > 0 ? Format.Percent((double)(part / whole)) : "";
-    private static string Weight(decimal value) => Math.Max(value, 1).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Weight(decimal value) => Math.Max(value, 1).ToString("0.##", CultureInfo.InvariantCulture);
 
     private Task Buy()
     {
@@ -434,7 +413,7 @@ else
     {
         var symbol = _symbol;
         var strategy = Strategy(Engine.Snapshot!.Instruments.First(i => i.Instrument.Symbol == symbol));
-        return Run(symbol, () => Engine.SetBotAsync(symbol, strategy), () => L["The bot is running: {0}.", Label(strategy)]);
+        return Run(symbol, () => Engine.SetBotAsync(symbol, strategy), () => L["The bot is running: {0}.", BotText.Label(L, strategy)]);
     }
 
     private Task StopBot()

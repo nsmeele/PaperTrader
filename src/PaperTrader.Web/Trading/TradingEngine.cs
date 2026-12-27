@@ -4,14 +4,35 @@ using PaperTrader.Web.Market;
 
 namespace PaperTrader.Web.Trading;
 
+/// <summary>What a bot sees: the numbers behind its signal and the last completed day they cover.</summary>
+public sealed record BotView(Reading Reading, DateOnly Day);
+
+public enum BotStatus { NoHistory, Invested, Blocked, WantsToBuy, WantsToSell, Waiting }
+
+/// <summary>Who placed an order. These texts are stored with every order, so changing them breaks existing accounts.</summary>
+public static class OrderReason
+{
+    private const string Bot = "Bot: ";
+    public const string Manual = "Manual";
+    public const string StopLoss = Bot + "stop-loss";
+
+    public static string Rule(string strategy) => Bot + strategy;
+
+    /// <summary>The strategy that placed the order; null when it was something else.</summary>
+    public static string? StrategyOf(string reason) =>
+        reason != StopLoss && reason.StartsWith(Bot, StringComparison.Ordinal) ? reason[Bot.Length..] : null;
+}
+
 public sealed record InstrumentView(
     Instrument Instrument, Quote? Quote, decimal? DayChange, bool CanTrade,
-    Position? Position, decimal Value, decimal Profit, decimal MaxBuy, string? Bot, string? BotStatus);
+    Position? Position, decimal Value, decimal Profit, decimal MaxBuy, string? Bot, BotStatus? BotStatus,
+    BotView? BotView, decimal? StopLossPrice, Trigger? Trigger);
 
 /// <summary>Immutable picture of the account; safe to read from any thread.</summary>
 public sealed record EngineSnapshot(
     decimal Cash, decimal Value, decimal DayProfit, bool BuyingPaused,
-    IReadOnlyList<InstrumentView> Instruments, IReadOnlyList<Fill> Fills, IReadOnlyList<ValuePoint> Values);
+    IReadOnlyList<InstrumentView> Instruments, IReadOnlyList<Fill> Fills, IReadOnlyList<ValuePoint> Values,
+    IReadOnlyList<BotEvent> BotEvents);
 
 /// <summary>
 /// Sole owner of the portfolio. Prices, candles and user commands all arrive through one channel and are handled
@@ -20,7 +41,7 @@ public sealed record EngineSnapshot(
 public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogger<TradingEngine> log) : BackgroundService
 {
     public const decimal StartCapital = 10_000;
-    private const decimal SmallestBotOrder = 50;
+    public const decimal SmallestBotOrder = 50;
     private static readonly TimeSpan ValueInterval = TimeSpan.FromMinutes(5);
     private static readonly RiskLimits Limits = new();
     public static readonly TimeZoneInfo TimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Amsterdam");
@@ -37,6 +58,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     private TradingDay? _day;
     private List<Fill> _fills = [];
     private List<ValuePoint> _values = [];
+    private List<BotEvent> _botEvents = [];
 
     /// <summary>Null until the saved state has been loaded.</summary>
     public EngineSnapshot? Snapshot { get; private set; }
@@ -133,24 +155,37 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         if (_bots.ContainsKey(symbol)) throw new OrderRejectedException("A bot is running this one. Switch it off first.");
         if (!DayStarted) throw new OrderRejectedException("Some prices are still on their way. Try again in a moment.");
         if (DailyLossReached) throw new OrderRejectedException("The account is down {0:P0} or more today. You can buy again tomorrow.", Limits.MaxDailyLoss);
-        Commit(_portfolio.Buy(quote, amount, _prices, "Manual"));
+        Commit(_portfolio.Buy(quote, amount, _prices, OrderReason.Manual));
     }
 
     private void Sell(string symbol)
     {
-        var fill = _portfolio.Sell(TradableQuote(symbol), "Manual");
+        var fill = _portfolio.Sell(TradableQuote(symbol), OrderReason.Manual);
         // Without this the bot would buy the position straight back.
-        if (_bots.TryGetValue(symbol, out var bot)) _bots[symbol] = bot with { Blocked = true };
-        Commit(fill);
+        if (_bots.TryGetValue(symbol, out var bot))
+        {
+            _bots[symbol] = bot with { Blocked = true };
+            Commit(fill, Event(symbol, bot, BotEventKind.SoldByUser, held: true, fill));
+        }
+        else Commit(fill);
     }
 
     private void SetBot(string symbol, string? strategy)
     {
         Instrument.Get(symbol);
-        if (strategy is null) _bots.Remove(symbol);
+        BotEvent? change = null;
+        if (strategy is null)
+        {
+            if (_bots.Remove(symbol, out var old)) change = NewEvent(symbol, old.Strategy, BotEventKind.Stopped);
+        }
         else if (StrategyCatalog.Find(strategy) is null) throw new OrderRejectedException("That strategy does not exist.");
-        else _bots[symbol] = new BotState(strategy, false);
-        store.Save(State());
+        else
+        {
+            _bots[symbol] = new BotState(strategy, false);
+            change = NewEvent(symbol, strategy, BotEventKind.Started);
+        }
+        store.Save(State(), botEvent: change);
+        Remember(change);
         RunBot(symbol);
     }
 
@@ -162,6 +197,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         store.Reset(State());
         _fills = [];
         _values = [];
+        _botEvents = [];
     }
 
     /// <summary>
@@ -174,47 +210,109 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
 
         if (_portfolio.HitsStopLoss(quote))
         {
-            var fill = _portfolio.Sell(quote, "Bot: stop-loss");
+            var fill = _portfolio.Sell(quote, OrderReason.StopLoss);
             _bots[symbol] = bot with { Blocked = true };
-            Commit(fill);
+            Commit(fill, Event(symbol, bot, BotEventKind.StopLoss, held: true, fill));
             return;
         }
 
         var held = _portfolio.Find(symbol) is not null;
-        if (Signal(symbol, bot, held) is not { } wantsLong) return;
+        if (Look(symbol, bot, held) is not { } look) return;
 
-        if (!wantsLong)
+        if (!look.WantsLong)
         {
-            if (held) Commit(_portfolio.Sell(quote, $"Bot: {bot.Strategy}"));
-            else if (bot.Blocked)
+            if (held)
+            {
+                var sold = _portfolio.Sell(quote, OrderReason.Rule(bot.Strategy));
+                Commit(sold, Event(symbol, bot, BotEventKind.Sold, held, sold));
+                return;
+            }
+            if (bot.Blocked)
             {
                 _bots[symbol] = bot with { Blocked = false };
                 store.Save(State());
             }
+            LogCheck(symbol, bot, BotEventKind.Waiting, held);
             return;
         }
 
-        if (held || bot.Blocked || !DayStarted || DailyLossReached) return;
+        if (held)
+        {
+            LogCheck(symbol, bot, BotEventKind.Holding, held);
+            return;
+        }
+        if (bot.Blocked)
+        {
+            LogCheck(symbol, bot, BotEventKind.Blocked, held);
+            return;
+        }
+        if (!DayStarted) return;
+        if (DailyLossReached)
+        {
+            LogCheck(symbol, bot, BotEventKind.Paused, held);
+            return;
+        }
         var amount = _portfolio.MaxBuyAmount(symbol, _prices);
-        if (amount < SmallestBotOrder) return;
-        Commit(_portfolio.Buy(quote, amount, _prices, $"Bot: {bot.Strategy}"));
+        if (amount < SmallestBotOrder)
+        {
+            LogCheck(symbol, bot, BotEventKind.NoCash, held);
+            return;
+        }
+        var bought = _portfolio.Buy(quote, amount, _prices, OrderReason.Rule(bot.Strategy));
+        Commit(bought, Event(symbol, bot, BotEventKind.Bought, held, bought));
+    }
+
+    /// <summary>
+    /// Logs a check that led to no order, once per completed day: prices arrive every second, but the signal only
+    /// changes when a day is added.
+    /// </summary>
+    private void LogCheck(string symbol, BotState bot, BotEventKind kind, bool held)
+    {
+        var check = Event(symbol, bot, kind, held);
+        if (_botEvents.Find(e => e.Symbol == symbol)?.Day == check.Day) return;
+        store.Save(State(), botEvent: check);
+        Remember(check);
+    }
+
+    private BotEvent NewEvent(string symbol, string strategy, BotEventKind kind) =>
+        new(clock.GetUtcNow(), symbol, strategy, kind, null, default, 0);
+
+    /// <param name="held">Whether there was a position when the bot decided, so before any order.</param>
+    private BotEvent Event(string symbol, BotState bot, BotEventKind kind, bool held, Fill? fill = null)
+    {
+        var view = Look(symbol, bot, held)?.View;
+        return NewEvent(symbol, bot.Strategy, kind) with
+        {
+            Day = view?.Day, Reading = view?.Reading ?? default, Amount = fill?.Amount ?? 0,
+        };
+    }
+
+    private void Remember(BotEvent? botEvent)
+    {
+        if (botEvent is not null) AddFirst(_botEvents, botEvent, AccountStore.BotEventsKept);
+    }
+
+    private static void AddFirst<T>(List<T> list, T item, int kept)
+    {
+        list.Insert(0, item);
+        if (list.Count > kept) list.RemoveAt(list.Count - 1);
     }
 
     /// <summary>Null when there is no reliable signal: too little history, or history that is out of date.</summary>
-    private bool? Signal(string symbol, BotState bot, bool held)
+    private (bool WantsLong, BotView View)? Look(string symbol, BotState bot, bool held)
     {
         if (StrategyCatalog.Find(bot.Strategy) is not { } strategy || !_history.TryGetValue(symbol, out var history)) return null;
         if (history.Closes.Length < Math.Max(strategy.Warmup, 1)) return null;
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         if (today.DayNumber - history.Last.DayNumber > Instrument.Get(symbol).MaxHistoryAgeDays) return null;
-        return strategy.WantsLong(history.Closes, held);
+        return (strategy.WantsLong(history.Closes, held), new BotView(strategy.Read(history.Closes, held), history.Last));
     }
 
-    private void Commit(Fill fill)
+    private void Commit(Fill fill, BotEvent? botEvent = null)
     {
-        store.Save(State(), fill);
-        _fills.Insert(0, fill);
-        if (_fills.Count > AccountStore.FillsKept) _fills.RemoveAt(_fills.Count - 1);
+        store.Save(State(), fill, botEvent);
+        Remember(botEvent);
+        AddFirst(_fills, fill, AccountStore.FillsKept);
         log.LogInformation("{Side} {Quantity} {Symbol} at {Price} ({Reason})", fill.Side, fill.Quantity, fill.Symbol, fill.Price, fill.Reason);
     }
 
@@ -243,6 +341,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         _day = state.Day;
         _fills = store.LoadFills();
         _values = store.LoadValues();
+        _botEvents = store.LoadBotEvents();
     }
 
     // Helpers.
@@ -267,7 +366,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         var value = _portfolio.Equity(_prices);
         Snapshot = new EngineSnapshot(
             _portfolio.Cash, value, DayStarted ? value - _day!.StartValue : 0, DailyLossReached,
-            [.. Instrument.All.Select(View)], [.. _fills], [.. _values]);
+            [.. Instrument.All.Select(View)], [.. _fills], [.. _values], [.. _botEvents]);
         try { Changed?.Invoke(); }
         catch (Exception e) { log.LogWarning(e, "A snapshot listener failed"); }
     }
@@ -277,23 +376,34 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         var update = _updates.GetValueOrDefault(instrument.Symbol);
         var position = _portfolio.Find(instrument.Symbol);
         var value = position is null ? 0 : position.Quantity * (update?.Quote.Price ?? position.AveragePrice);
+        var held = position is not null;
         var bot = _bots.GetValueOrDefault(instrument.Symbol);
+        var look = bot is null ? null : Look(instrument.Symbol, bot, held);
         return new InstrumentView(
             instrument, update?.Quote,
             update?.Reference is > 0 and var reference ? update.Quote.Price / reference - 1 : null,
             update is not null && IsFresh(update.Quote),
-            position, value, position is null ? 0 : value - position.Quantity * position.AveragePrice,
+            position, value, position is null ? 0 : value - _portfolio.CostOf(position),
             _portfolio.MaxBuyAmount(instrument.Symbol, _prices),
-            bot?.Strategy, bot is null ? null : BotStatus(instrument.Symbol, bot, position is not null));
+            bot?.Strategy, bot is null ? null : Status(bot, look?.WantsLong, held),
+            look?.View,
+            bot is null ? null : _portfolio.StopLossPrice(instrument.Symbol),
+            bot is null || look is null ? null : FindTrigger(instrument.Symbol, bot, held));
     }
 
-    private string BotStatus(string symbol, BotState bot, bool held) => Signal(symbol, bot, held) switch
+    /// <summary>Null when the bot is about to trade anyway, or first has to wait for its signal to drop.</summary>
+    private Trigger? FindTrigger(string symbol, BotState bot, bool held) =>
+        !bot.Blocked && StrategyCatalog.Find(bot.Strategy) is { } strategy
+            ? Trigger.Find(strategy, _history[symbol].Closes, held)
+            : null;
+
+    private static BotStatus Status(BotState bot, bool? wantsLong, bool held) => wantsLong switch
     {
-        null => "waiting for daily prices",
-        true when held => "invested",
-        true when bot.Blocked => "waiting for a new signal",
-        true => "wants to buy",
-        false when held => "wants to sell",
-        false => "no buy signal",
+        null => BotStatus.NoHistory,
+        true when held => BotStatus.Invested,
+        true when bot.Blocked => BotStatus.Blocked,
+        true => BotStatus.WantsToBuy,
+        false when held => BotStatus.WantsToSell,
+        false => BotStatus.Waiting,
     };
 }

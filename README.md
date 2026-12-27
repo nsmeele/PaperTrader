@@ -20,7 +20,7 @@ Run the tests with `dotnet test`.
 
 ## What's inside
 
-**My account** is your trading desk: prices, positions, recent orders and the value of your account over time. Trade by hand, or hand an instrument over to a bot.
+**My account** is your trading desk: prices, positions, recent orders and the value of your account over time. Trade by hand, or hand an instrument over to a bot. For each bot you can see the numbers it looks at, what it is waiting for, and a logbook of what it did and why.
 
 **Test a strategy** puts a strategy through its paces. It tries every variant on the first 70% of the price history, picks the best, then judges it on the remaining 30%, which played no part in the choice. The result sits next to plain buy and hold, which is often harder to beat than you'd think.
 
@@ -63,7 +63,7 @@ The database is created on first run. There are no migrations, so if you change 
 - **Keep it on your own machine.** There is no login.
 - **Bots only trade while the app is running.**
 - **Share prices can lag by about 15 minutes.** They come from an unofficial Yahoo endpoint that could change without warning.
-- **Costs are an estimate:** 0.1% per order plus 0.05% slippage. The profit shown per position leaves out the buying fee; the account total includes everything.
+- **Costs are an estimate:** 0.1% per order plus 0.05% slippage. The profit shown per position includes the buying fee; the selling fee is taken off once you sell.
 - **You can hold fractions of a share,** even where a real broker wouldn't allow it.
 - **Dividends and share splits don't reach open positions.** A split can therefore look like a crash and trigger the stop-loss.
 - **Backtests flatter to deceive.** The instruments are today's well-known names, and picking winners is easy in hindsight.

@@ -49,6 +49,10 @@
 @code {
     public sealed record Line(string Name, IReadOnlyList<(DateTime Time, double Value)> Points);
 
+    /// <param name="every">Keeps one in this many points, and always the last.</param>
+    public static Line Equity(string name, BacktestResult r, int every = 1) => new(name,
+        [.. r.Curve.Where((_, i) => i % every == 0 || i == r.Curve.Count - 1).Select(p => (p.Date.ToDateTime(TimeOnly.MinValue), p.Equity))]);
+
     private const double W = 1000, H = 300;
 
     /// <summary>All series must share the same time points.</summary>

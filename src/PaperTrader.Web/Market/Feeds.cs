@@ -6,50 +6,45 @@ using PaperTrader.Web.Trading;
 
 namespace PaperTrader.Web.Market;
 
-/// <summary>Keeps the daily candles behind the bot signals up to date.</summary>
-public sealed class HistoryFeed(HistoryStore history, TradingEngine engine, ILogger<HistoryFeed> log) : BackgroundService
+/// <summary>Fetches something for each instrument in turn, at a fixed interval. One failure doesn't stop the rest.</summary>
+public abstract class PollingFeed(string what, TimeSpan interval, IEnumerable<Instrument> instruments, ILogger log) : BackgroundService
 {
+    protected abstract Task FetchAsync(string symbol, CancellationToken ct);
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(10));
+        using var timer = new PeriodicTimer(interval);
         do
         {
-            foreach (var instrument in Instrument.All)
+            foreach (var instrument in instruments)
             {
                 try
                 {
-                    engine.OnHistory(instrument.Symbol, await history.GetAsync(instrument.Symbol, ct));
+                    await FetchAsync(instrument.Symbol, ct);
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)
                 {
-                    log.LogWarning("No history for {Symbol}: {Message}", instrument.Symbol, e.Message);
+                    log.LogWarning("No {What} for {Symbol}: {Message}", what, instrument.Symbol, e.Message);
                 }
             }
         } while (await timer.WaitForNextTickAsync(ct));
     }
 }
 
-/// <summary>Polls stock quotes.</summary>
-public sealed class YahooFeed(YahooClient yahoo, TradingEngine engine, ILogger<YahooFeed> log) : BackgroundService
+/// <summary>Keeps the daily candles behind the bot signals up to date.</summary>
+public sealed class HistoryFeed(HistoryStore history, TradingEngine engine, ILogger<HistoryFeed> log)
+    : PollingFeed("history", TimeSpan.FromMinutes(10), Instrument.All, log)
 {
-    protected override async Task ExecuteAsync(CancellationToken ct)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
-        do
-        {
-            foreach (var instrument in Instrument.All.Where(i => !i.IsCrypto))
-            {
-                try
-                {
-                    engine.OnPrice(await yahoo.GetQuoteAsync(instrument.Symbol, ct));
-                }
-                catch (Exception e) when (!ct.IsCancellationRequested)
-                {
-                    log.LogWarning("No quote for {Symbol}: {Message}", instrument.Symbol, e.Message);
-                }
-            }
-        } while (await timer.WaitForNextTickAsync(ct));
-    }
+    protected override async Task FetchAsync(string symbol, CancellationToken ct) =>
+        engine.OnHistory(symbol, await history.GetAsync(symbol, ct));
+}
+
+/// <summary>Polls stock quotes.</summary>
+public sealed class YahooFeed(YahooClient yahoo, TradingEngine engine, ILogger<YahooFeed> log)
+    : PollingFeed("quote", TimeSpan.FromSeconds(60), Instrument.All.Where(i => !i.IsCrypto), log)
+{
+    protected override async Task FetchAsync(string symbol, CancellationToken ct) =>
+        engine.OnPrice(await yahoo.GetQuoteAsync(symbol, ct));
 }
 
 /// <summary>Streams crypto prices over one long-lived WebSocket and reconnects when it drops.</summary>

@@ -2,6 +2,9 @@ namespace PaperTrader.Core;
 
 public sealed record BacktestOptions(double StartCapital = 10_000, CostModel? Costs = null, double? StopLoss = null)
 {
+    /// <summary>Limits losses at the same point as the bots do.</summary>
+    public static readonly BacktestOptions WithStopLoss = new(StopLoss: (double)new RiskLimits().StopLoss);
+
     public CostModel EffectiveCosts => Costs ?? new CostModel();
 }
 
@@ -119,6 +122,9 @@ public sealed record OptimisationResult(
 
 public static class Optimiser
 {
+    /// <summary>About three years; with less history the result means little.</summary>
+    public const int MinimumCandles = 750;
+
     /// <summary>Tests all variants in parallel on the first part of the data and judges the winner on the rest.</summary>
     public static OptimisationResult Run(IReadOnlyList<Candle> candles, StrategyFamily family, BacktestOptions options,
         double trainingShare = 0.7, CancellationToken cancellationToken = default)
