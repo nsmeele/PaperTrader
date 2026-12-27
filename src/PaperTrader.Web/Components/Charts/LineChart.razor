@@ -1,0 +1,127 @@
+@using System.Globalization
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<figure class="chart" @ref="_root" data-chart="@_json">
+    @if (Series.Count > 1)
+    {
+        <figcaption>
+            @for (var i = 0; i < Series.Count; i++)
+            {
+                <span><i class="key s@(i + 1)"></i>@Series[i].Name <b>@Format.EuroShort(Series[i].Points[^1].Value)</b></span>
+            }
+        </figcaption>
+    }
+    <div class="plot" tabindex="0" role="group" aria-label="@L["{0}. Use the left and right arrow keys to read values.", Label]">
+        <svg viewBox="0 0 @W @H" preserveAspectRatio="none" role="img" aria-label="@Label">
+            @foreach (var tick in _ticks)
+            {
+                <line class="grid" x1="0" x2="@W" y1="@N(Y(tick))" y2="@N(Y(tick))" />
+            }
+            @if (_area is not null)
+            {
+                <path class="area" d="@_area" />
+            }
+            @if (Baseline is { } b)
+            {
+                <line class="base" x1="0" x2="@W" y1="@N(Y(b))" y2="@N(Y(b))" />
+            }
+            @for (var i = 0; i < _paths.Count; i++)
+            {
+                <path class="line s@(i + 1)" d="@_paths[i]" />
+            }
+        </svg>
+        @foreach (var tick in _ticks)
+        {
+            <span class="ytick" style="top:@N(Y(tick) / H * 100)%">@Format.EuroShort(tick)</span>
+        }
+        @if (Baseline is { } start)
+        {
+            <span class="baselabel" style="top:@N(Y(start) / H * 100)%">@L["Start"]</span>
+        }
+        <div class="cross" hidden></div>
+        <div class="tip" role="status" hidden></div>
+    </div>
+    <div class="xaxis"><span>@_first</span><span>@_last</span></div>
+</figure>
+
+@code {
+    public sealed record Line(string Name, IReadOnlyList<(DateTime Time, double Value)> Points);
+
+    private const double W = 1000, H = 300;
+
+    /// <summary>All series must share the same time points.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Line> Series { get; set; } = [];
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string DateFormat { get; set; } = "d MMM yyyy";
+
+    /// <summary>Draws a dashed reference line and, for a single series, fills the gap between it and the line.</summary>
+    [Parameter] public double? Baseline { get; set; }
+
+    private ElementReference _root;
+    private IJSObjectReference? _module;
+    private List<string> _paths = [];
+    private List<double> _ticks = [];
+    private string? _area;
+    private string _json = "", _first = "", _last = "";
+    private double _min, _max;
+
+    protected override void OnParametersSet()
+    {
+        var times = Series[0].Points;
+        (_min, _max) = (Series.Min(s => s.Points.Min(p => p.Value)), Series.Max(s => s.Points.Max(p => p.Value)));
+        if (Baseline is { } include) (_min, _max) = (Math.Min(_min, include), Math.Max(_max, include));
+        var pad = Math.Max((_max - _min) * 0.08, Math.Max(Math.Abs(_max) * 0.001, 1));
+        (_min, _max) = (_min - pad, _max + pad);
+        _ticks = Ticks(_min, _max);
+
+        var start = times[0].Time;
+        var span = Math.Max((times[^1].Time - start).TotalSeconds, 1);
+        double X(DateTime t) => (t - start).TotalSeconds / span;
+
+        _paths = [.. Series.Select(s => "M" + string.Join("L", s.Points.Select(p => $"{N(X(p.Time) * W)} {N(Y(p.Value))}")))];
+        _area = Baseline is { } level && Series.Count == 1 ? $"{_paths[0]}L{N(W)} {N(Y(level))}L0 {N(Y(level))}Z" : null;
+        var culture = Format.Culture;
+        _first = times[0].Time.ToString(DateFormat, culture);
+        _last = times[^1].Time.ToString(DateFormat, culture);
+        _json = JsonSerializer.Serialize(new
+        {
+            x = times.Select(p => Math.Round(X(p.Time), 5)),
+            label = times.Select(p => p.Time.ToString(DateFormat, culture)),
+            series = Series.Select(s => new { name = s.Name, text = s.Points.Select(p => Format.Euro((decimal)p.Value)) }),
+        });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Charts/LineChart.razor.js");
+            await _module.InvokeVoidAsync("attach", _root);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private double Y(double value) => H - (value - _min) / (_max - _min) * H;
+
+    // SVG and CSS need a decimal point, whatever the current culture is.
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static List<double> Ticks(double min, double max)
+    {
+        var raw = (max - min) / 4;
+        var power = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        var step = Math.Max((raw / power) switch { < 1.5 => 1, < 3.5 => 2, < 7.5 => 5, _ => 10 } * power, 1);
+        var ticks = new List<double>();
+        for (var t = Math.Ceiling(min / step) * step; t <= max; t += step) ticks.Add(t);
+        return ticks;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { if (_module is not null) await _module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

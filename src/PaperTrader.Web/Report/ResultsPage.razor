@@ -1,0 +1,118 @@
+<html lang="en-GB">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Weekly backtests of three trading strategies against plain buy and hold." />
+    <title>PaperTrader backtest results</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+    <header class="bar">
+        <strong>PaperTrader</strong>
+        <nav><a href="https://github.com/nsmeele/PaperTrader">Source on GitHub</a></nav>
+        <span class="note">Updated @Format.Date(Date)</span>
+    </header>
+    <main>
+        <h1>Can a simple strategy beat buy and hold?</h1>
+        <p class="lead">
+            @Wins of the @Total backtests below did. For each one, PaperTrader picked the best variant of a strategy on the first
+            70% of up to ten years of prices, then tried it on the last 30%. Only that last part is shown here.
+        </p>
+
+        <section class="card">
+            <h2>Return on unseen data</h2>
+            <div class="scroll" tabindex="0" role="region" aria-label="Return on unseen data">
+                <table class="results">
+                    <thead>
+                        <tr>
+                            <th>Name</th><th>Since</th><th class="n">Buy and hold</th>
+                            @foreach (var f in StrategyCatalog.All)
+                            {
+                                <th class="n">@f.Name</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Reports)
+                        {
+                            <tr>
+                                <td><strong>@r.Instrument.Name</strong></td>
+                                <td>@Format.Date(r.From)</td>
+                                <td class="n">@Cell(r.BuyAndHold)</td>
+                                @foreach (var (_, outcome) in r.Results)
+                                {
+                                    <td class="n @(outcome.BeatsBuyAndHold ? "win" : "")">
+                                        @Cell(outcome.Unseen)
+                                        <small>@outcome.Best.Name</small>
+                                        @if (outcome.BeatsBuyAndHold)
+                                        {
+                                            <small class="up">Beat buy and hold</small>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted">The second figure is the deepest fall from a peak along the way.</p>
+        </section>
+
+        <h2>€10,000 over the same period</h2>
+        <div class="pair">
+            @foreach (var r in Reports)
+            {
+                <section class="card">
+                    <h2>@r.Instrument.Name</h2>
+                    <LineChart Label="@($"Value of €10,000 in {r.Instrument.Name} per strategy")" Series="Lines(r)" />
+                </section>
+            }
+        </div>
+
+        <footer>
+            <h2>The strategies</h2>
+            <ul>
+                @foreach (var f in StrategyCatalog.All)
+                {
+                    <li><strong>@f.Name:</strong> @f.Description</li>
+                }
+            </ul>
+            <h2>Read this with a pinch of salt</h2>
+            <p>
+                This is a hobby project, not financial advice. The strategies use a 10% stop-loss and pay 0.1% per order plus 0.05% slippage.
+                The list holds today's well-known names, which makes every result look better than it would have at the time.
+                Testing this many combinations also means some will win by luck. Results are worked out from Yahoo Finance prices, adjusted for dividends and splits.
+            </p>
+        </footer>
+    </main>
+    <script type="module">
+        import { attach } from './chart.js';
+        document.querySelectorAll('.chart').forEach(attach);
+    </script>
+</body>
+</html>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<InstrumentReport> Reports { get; set; } = [];
+    [Parameter, EditorRequired] public DateOnly Date { get; set; }
+
+    private int Total => Reports.Sum(r => r.Results.Count);
+    private int Wins => Reports.Sum(r => r.Results.Count(x => x.Outcome.BeatsBuyAndHold));
+
+    private static RenderFragment Cell(BacktestResult r) =>
+        @<text>@Format.PercentSigned(r.TotalReturn)<small>@Format.Percent(-r.MaxDrawdown)</small></text>;
+
+    // Buy and hold comes second, so it has the same colour here as on the app's backtest page.
+    private static List<LineChart.Line> Lines(InstrumentReport r)
+    {
+        var lines = r.Results.Select(x => Line(x.Family.Name, x.Outcome.Unseen)).ToList();
+        lines.Insert(1, Line("Buy and hold", r.BuyAndHold));
+        return lines;
+    }
+
+    /// <summary>One point per week is plenty at this size.</summary>
+    private static LineChart.Line Line(string name, BacktestResult r) => new(name,
+        [.. r.Curve.Where((_, i) => i % 5 == 0 || i == r.Curve.Count - 1).Select(p => (p.Date.ToDateTime(TimeOnly.MinValue), p.Equity))]);
+}

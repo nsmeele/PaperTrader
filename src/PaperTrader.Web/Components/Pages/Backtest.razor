@@ -1,0 +1,152 @@
+@page "/backtest"
+@implements IDisposable
+@inject HistoryStore History
+@inject TradingEngine Engine
+@inject ILogger<Backtest> Log
+
+<PageTitle>@L["Test a strategy"] · PaperTrader</PageTitle>
+<h1>@L["Would this strategy have worked?"]</h1>
+<p class="lead">@L["See what would have happened to {0} if you had followed a simple rule. The test uses real prices from the past; the future can turn out differently.", Format.EuroShort(10_000)]</p>
+
+<form class="card setup" @onsubmit="Start">
+    <label class="field">
+        <span>@L["What to buy"]</span>
+        <select @bind="_symbol">
+            @foreach (var i in Instrument.All)
+            {
+                <option value="@i.Symbol">@i.Name</option>
+            }
+        </select>
+    </label>
+    <fieldset>
+        <legend>@L["Rule to follow"]</legend>
+        <div class="options">
+            @foreach (var f in StrategyCatalog.All)
+            {
+                <label class="option">
+                    <input type="radio" name="strategy" value="@f.Id" checked="@(_family == f.Id)" @onchange="() => _family = f.Id" />
+                    @L[f.Name]
+                    <small>@L[f.Description]</small>
+                </label>
+            }
+        </div>
+    </fieldset>
+    <div class="run">
+        <label class="check"><input type="checkbox" @bind="_stopLoss" /> @L["Limit losses: sell when it's down 10%"]</label>
+        <button class="primary" disabled="@_busy">@(_busy ? L["Running…"] : L["Run test"])</button>
+    </div>
+</form>
+
+<div role="status">
+    @if (_busy && _result is null)
+    {
+        <div class="card waiting"><p>@L["Testing on {0}…", Instrument.Get(_running).Name]</p></div>
+    }
+    @if (_message is not null)
+    {
+        <p class="message bad">@_message</p>
+    }
+</div>
+
+@if (_result is { } r)
+{
+    <section class="card">
+        <h2>@(r.Outcome.BeatsBuyAndHold ? L["Following the rule beat simply keeping {0}", r.Fund] : L["Simply keeping {0} did just as well or better", r.Fund])</h2>
+        <dl class="versus">
+            <div><dt>@L["Following the rule"]</dt><dd>@Format.EuroShort(r.Outcome.Unseen.Curve[^1].Equity)</dd></div>
+            <div><dt>@L["Buying once and keeping it"]</dt><dd>@Format.EuroShort(r.Outcome.UnseenBuyAndHold.Curve[^1].Equity)</dd></div>
+        </dl>
+        <p class="muted">@L["What {0} invested on {1} would be worth now.", Format.EuroShort(10_000), Format.Date(r.Outcome.SplitDate)]</p>
+        <LineChart Label="@L["Value over time"]"
+                   Series="@([Line(L["Following the rule"], r.Outcome.Unseen), Line(L["Keeping it"], r.Outcome.UnseenBuyAndHold)])" />
+        <details class="figures">
+        <summary>@L["All figures and how the test works"]</summary>
+        <p>@L["The app tried {0} versions of this rule on the first 70% of the price history and picked the best one: {1}. The result above comes from the last 30%, which played no part in the choice.", r.Outcome.VariantsTested, r.Outcome.Best.Name]</p>
+        <div class="scroll" tabindex="0" role="region" aria-label="@L["All figures and how the test works"]">
+            <table>
+                <thead><tr><th><span class="sr">@L["Test"]</span></th><th class="n">@L["Return"]</th><th class="n">@L["Per year"]</th><th class="n">@L["Deepest fall"]</th><th class="n">Sharpe</th><th class="n">@L["Orders"]</th><th class="n">@L["Costs"]</th></tr></thead>
+                <tbody>
+                    @Row(L["Following the rule"], r.Outcome.Unseen)
+                    @Row(L["Buying once and keeping it"], r.Outcome.UnseenBuyAndHold)
+                    @Row(L["The rule, on the first 70%"], r.Outcome.Training)
+                </tbody>
+            </table>
+        </div>
+        <p class="muted">@L["Costs: 0.1% per order plus 0.05% slippage. The last row is flattering, because the version was chosen on that period."]</p>
+        </details>
+        <button disabled="@_busy" @onclick="UseAsBot">@L["Let a bot follow this rule for {0}", r.Fund]</button>
+        <div role="status">
+            @if (_started is not null)
+            {
+                <p class="message good">@_started <a href="">@L["See it in your account"]</a></p>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private sealed record Shown(string Symbol, string Fund, OptimisationResult Outcome);
+
+    private readonly CancellationTokenSource _stop = new();
+    private string _symbol = Instrument.All[0].Symbol;
+    private string _family = StrategyCatalog.All[0].Id;
+    private bool _stopLoss = true, _busy;
+    private string? _message, _started;
+    private string _running = Instrument.All[0].Symbol;
+    private Shown? _result;
+
+    private async Task Start()
+    {
+        (_busy, _message, _started, _result, _running) = (true, null, null, null, _symbol);
+        var (symbol, family, options) = (_symbol, StrategyCatalog.Get(_family), new BacktestOptions(StopLoss: _stopLoss ? 0.10 : null));
+        try
+        {
+            var candles = await History.GetAsync(symbol, _stop.Token);
+            if (candles.Count < 750)
+            {
+                _message = L["There is too little price history for a meaningful test (less than about three years)."];
+                return;
+            }
+            var outcome = await Task.Run(() => Optimiser.Run(candles, family, options, cancellationToken: _stop.Token), _stop.Token);
+            _result = new Shown(symbol, Instrument.Get(symbol).Name, outcome);
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            Log.LogWarning(e, "Backtest failed for {Symbol}", symbol);
+            _message = L["The price history couldn't be loaded. Try again later."];
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task UseAsBot()
+    {
+        (_message, _started) = (null, null);
+        try
+        {
+            await Engine.SetBotAsync(_result!.Symbol, _result.Outcome.Best.Name);
+            _started = L["The bot is running for {0}.", _result.Fund];
+        }
+        catch (OrderRejectedException e) { _message = L[e.Template, e.Values]; }
+    }
+
+    private static LineChart.Line Line(string name, BacktestResult r) =>
+        new(name, [.. r.Curve.Select(p => (p.Date.ToDateTime(TimeOnly.MinValue), p.Equity))]);
+
+    private RenderFragment Row(string name, BacktestResult r) =>
+        @<tr>
+            <td>@name</td>
+            <td class="n">@Format.PercentSigned(r.TotalReturn)</td>
+            <td class="n">@Format.PercentSigned(r.AnnualReturn)</td>
+            <td class="n">@Format.Percent(-r.MaxDrawdown)</td>
+            <td class="n">@Format.Number(r.Sharpe)</td>
+            <td class="n">@r.Orders</td>
+            <td class="n">@Format.Euro((decimal)r.CostsPaid)</td>
+        </tr>;
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

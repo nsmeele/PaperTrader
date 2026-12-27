@@ -1,0 +1,469 @@
+@page "/"
+@implements IDisposable
+@inject TradingEngine Engine
+
+<PageTitle>PaperTrader</PageTitle>
+
+@if (Engine.Snapshot is not { } s)
+{
+    <h1>@L["Your account"]</h1>
+    <p role="status">@L["Loading your account…"]</p>
+}
+else
+{
+    var result = s.Value - TradingEngine.StartCapital;
+    var chosen = s.Instruments.First(i => i.Instrument.Symbol == _symbol);
+
+    <section class="summary">
+        <div>
+            <h1>@L["Your account"]</h1>
+            <p class="worth">@Format.Euro(s.Value)</p>
+            <p class="result">
+                <strong class="@Format.Tone(result)">@Format.EuroSigned(result)</strong>
+                (@Format.PercentSigned((double)(result / TradingEngine.StartCapital))) @L["since you started with {0},", Format.EuroShort((double)TradingEngine.StartCapital)]
+                <strong class="@Format.Tone(s.DayProfit)">@Format.EuroSigned(s.DayProfit)</strong> @L["so far today"]
+            </p>
+        </div>
+        @if (s.Values.Count > 1)
+        {
+            <LineChart Label="@L["Account value over time"]" DateFormat="d MMM HH:mm" Baseline="(double)TradingEngine.StartCapital"
+                       Series="@([new("Value", [.. s.Values.Select(v => (TimeZoneInfo.ConvertTime(v.Time, TradingEngine.TimeZone).DateTime, (double)v.Value))])])" />
+        }
+        else
+        {
+            <p class="muted">@L["Your chart appears here in about 5 minutes, once there are two points to draw."]</p>
+        }
+    </section>
+
+    @if (s.Fills.Count == 0 && s.Instruments.All(i => i.Position is null && i.Bot is null))
+    {
+        <section class="card start">
+            <h2>@L["Make your first trade"]</h2>
+            <ol>
+                <li><strong>@L["Pick something"]</strong> @L["from the list below. A fund spreads your money, so it usually moves less than a single company."]</li>
+                <li><strong>@L["Choose an amount"]</strong> @L["and buy. It's pretend money, so you can't lose anything real."]</li>
+                <li><strong>@L["Watch what it does."]</strong> @L["Sell whenever its exchange is open."]</li>
+            </ol>
+        </section>
+    }
+
+    @if (s.BuyingPaused)
+    {
+        <p class="message" role="status">@L["The account is down 5% or more today, so there will be no more buying until tomorrow. You can still sell."]</p>
+    }
+
+    <section>
+        <h2>@L["Where your money is"]</h2>
+        <div class="split">
+            @foreach (var i in s.Instruments.Where(i => i.Position is not null))
+            {
+                var symbol = i.Instrument.Symbol;
+                <button @key="symbol" style="flex-grow:@Weight(i.Value)" title="@i.Instrument.Name, @Format.Euro(i.Value)"
+                        aria-label="@L["{0}, {1}, {2} of your account", i.Instrument.Name, Format.Euro(i.Value), Share(i.Value, s.Value)]"
+                        aria-current="@(symbol == _symbol ? "true" : null)" @onclick="() => Choose(symbol)">
+                    <span class="text">@i.Instrument.Name<small>@Share(i.Value, s.Value)</small></span>
+                </button>
+            }
+            @if (s.Cash >= 0.01m)
+            {
+                <div @key="@("cash")" class="cash" style="flex-grow:@Weight(s.Cash)">
+                    <span class="text">@L["Cash"]<small>@Share(s.Cash, s.Value)</small></span>
+                </div>
+            }
+        </div>
+        <p class="under muted">@L["{0} in cash. To spread your risk, you can put up to 25% of your account into one thing.", Format.Euro(s.Cash)]</p>
+    </section>
+
+    <div class="desk">
+        <div>
+            <section class="card">
+                <h2>@L["What you can buy"]</h2>
+                <table class="market">
+                    <thead>
+                        <tr><th>@L["Name"]</th><th class="n">@L["Price"]</th><th class="n wide">@L["Today"]</th><th class="n wide">@L["You own"]</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var i in s.Instruments)
+                        {
+                            var symbol = i.Instrument.Symbol;
+                            <tr @key="symbol" class="@(symbol == _symbol ? "chosen" : "")" @onclick="() => Choose(symbol)">
+                                <td>
+                                    <button class="pick" @ref="_rows[symbol]" aria-current="@(symbol == _symbol ? "true" : null)">@i.Instrument.Name</button>
+                                    <small>@L[i.Instrument.About]</small>
+                                    @if (i.Position is not null || i.Bot is not null)
+                                    {
+                                        <small class="narrow">@(i.Position is null ? "" : L["{0} owned.", Format.Euro(i.Value)]) @(i.Bot is null ? "" : L["Bot on"])</small>
+                                    }
+                                </td>
+                                <td class="n">
+                                    @if (i.Quote is { } q)
+                                    {
+                                        @Format.Euro(q.Price)
+                                        @if (i.DayChange is { } today)
+                                        {
+                                            <small class="narrow @Format.Tone(today)">@L["{0} today", Format.PercentSigned((double)today)]</small>
+                                        }
+                                        <small>@(i.CanTrade ? "" : L["Closed now"])</small>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">@L["Loading…"]</span>
+                                    }
+                                </td>
+                                <td class="n wide @Format.Tone(i.DayChange ?? 0)">@(i.DayChange is { } d ? Format.PercentSigned((double)d) : "–")</td>
+                                <td class="n wide">
+                                    @if (i.Position is not null)
+                                    {
+                                        @Format.Euro(i.Value)
+                                        <small class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit)</small>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">–</span>
+                                    }
+                                    @if (i.Bot is not null)
+                                    {
+                                        <small>@L["Bot on"]</small>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+
+            <section class="card">
+                <h2>@L["Recent orders"]</h2>
+                @if (s.Fills.Count == 0)
+                {
+                    <p class="muted">@L["No orders yet. Pick something from the list above to buy it, or let a bot do it for you."]</p>
+                }
+                else
+                {
+                    <ul class="recent">
+                        @foreach (var f in s.Fills.Take(5))
+                        {
+                            <li>
+                                <span>@(f.Side == Side.Buy ? L["Bought"] : L["Sold"]) <strong>@Instrument.Get(f.Symbol).Name</strong><small>@(f.Reason == "Manual" ? L["{0}, by you", Format.Moment(f.Time)] : L["{0}, by a bot", Format.Moment(f.Time)])</small></span>
+                                <span class="n">
+                                    @Format.Euro(f.Quantity * f.Price)
+                                    @if (f.Side == Side.Sell)
+                                    {
+                                        <small class="@Format.Tone(f.RealizedProfit)">@(f.RealizedProfit < 0 ? L["{0} loss", Format.Euro(-f.RealizedProfit)] : L["{0} profit", Format.Euro(f.RealizedProfit)])</small>
+                                    }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    <details>
+                        <summary>@L["All orders in detail"]</summary>
+                        <div class="scroll" tabindex="0" role="region" aria-label="@L["All orders in detail"]">
+                            <table class="orders">
+                                <thead><tr><th>@L["Time"]</th><th>@L["Order"]</th><th class="n">@L["Quantity"]</th><th class="n">@L["Price"]</th><th class="n">@L["Fee"]</th><th class="n">@L["Profit"]</th><th>@L["Placed by"]</th></tr></thead>
+                                <tbody>
+                                    @foreach (var f in s.Fills)
+                                    {
+                                        <tr>
+                                            <td>@Format.Moment(f.Time)</td>
+                                            <td><strong>@(f.Side == Side.Buy ? L["Bought"] : L["Sold"])</strong> @Instrument.Get(f.Symbol).Name</td>
+                                            <td class="n">@Format.Quantity(f.Quantity)</td>
+                                            <td class="n">@Format.Euro(f.Price)</td>
+                                            <td class="n">@Format.Euro(f.Fee)</td>
+                                            <td class="n @Format.Tone(f.RealizedProfit)">@(f.Side == Side.Buy ? "–" : Format.EuroSigned(f.RealizedProfit))</td>
+                                            <td>@PlacedBy(f.Reason)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                }
+            </section>
+        </div>
+
+        <aside class="card ticket @(_open ? "open" : "")" aria-labelledby="ticket-name" @onkeydown="CloseOnEscape">
+            <header>
+                <div>
+                    <h2 id="ticket-name" tabindex="-1" @ref="_heading">@chosen.Instrument.Name</h2>
+                    <p class="about">@L[chosen.Instrument.About]</p>
+                    @if (chosen.Quote is { } quote)
+                    {
+                        <span>@Format.Euro(quote.Price) <span class="@Format.Tone(chosen.DayChange ?? 0)">@(chosen.DayChange is { } change ? L["{0} today", Format.PercentSigned((double)change)] : "")</span></span>
+                    }
+                </div>
+                <button class="close" @onclick="Close">@L["Close"]</button>
+            </header>
+
+            <div role="status">
+                @if (_notice is { } n && n.Symbol == _symbol)
+                {
+                    <p class="message @(n.Failed ? "bad" : "good")">@n.Text</p>
+                }
+            </div>
+
+            @if (!chosen.CanTrade)
+            {
+                <p class="message">@(chosen.Quote is null ? L["Waiting for the first price. You can trade once it arrives."] : L["The exchange is probably closed now. Shares and funds trade on weekdays during the day; Bitcoin and Ethereum trade day and night."])</p>
+            }
+
+            @if (chosen.Position is { } p)
+            {
+                <section>
+                    <h3>@L["You own"]</h3>
+                    <dl class="facts">
+                        <dt>@L["Worth now"]</dt><dd>@Format.Euro(chosen.Value)</dd>
+                        <dt>@L["Profit"]</dt><dd class="@Format.Tone(chosen.Profit)">@Format.EuroSigned(chosen.Profit)</dd>
+                    </dl>
+                    <details @key="@("more " + _symbol)">
+                        <summary>@L["More details"]</summary>
+                        <dl class="facts">
+                            <dt>@L["Units"]</dt><dd>@Format.Quantity(p.Quantity)</dd>
+                            <dt>@L["Average price paid"]</dt><dd>@Format.Euro(p.AveragePrice)</dd>
+                        </dl>
+                    </details>
+                    <button disabled="@(!chosen.CanTrade || _busy)" @onclick="Sell">@L["Sell all"]</button>
+                </section>
+            }
+
+            @if (chosen.Bot is null)
+            {
+                var room = Math.Floor(chosen.MaxBuy);
+                <section>
+                    <h3>@(chosen.Position is null ? L["Buy"] : L["Buy more"])</h3>
+                    @if (room < 1)
+                    {
+                        <p class="muted">@(s.Cash < 1 ? L["You have no cash left. Sell something first."] : L["This position is already at the limit of 25% of your account."])</p>
+                    }
+                    else
+                    {
+                        <form @onsubmit="Buy">
+                            <label class="field">
+                                <span>@L["Amount in euros"]</span>
+                                <input type="number" inputmode="decimal" min="1" step="any" required aria-describedby="room" value="@Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => SetAmount(e.Value)" />
+                            </label>
+                            <div class="quick">
+                                @foreach (var preset in new[] { 250m, 500m, 1000m })
+                                {
+                                    <button type="button" disabled="@(preset > room)" @onclick="() => _amounts[_symbol] = preset">@Format.EuroShort((double)preset)</button>
+                                }
+                                <button type="button" @onclick="() => _amounts[_symbol] = room">@L["Max"]</button>
+                            </div>
+                            <p class="muted" id="room">@L["You can buy up to {0}. Costs are about {1} per {2}.", Format.EuroShort((double)room), Format.EuroShort(1), Format.EuroShort(1000)]</p>
+                            <button class="primary" disabled="@(!chosen.CanTrade || _busy || s.BuyingPaused)">@L["Buy {0}", chosen.Instrument.Name]</button>
+                        </form>
+                    }
+                </section>
+            }
+
+            <section>
+                <details @key="_symbol" open="@(chosen.Bot is not null)">
+                    <summary>@(chosen.Bot is null ? L["Let a bot do it for me"] : L["A bot is trading this for you"])</summary>
+                    @if (chosen.Bot is not null)
+                    {
+                        <p><strong>@Label(chosen.Bot).</strong> @Status(chosen.BotStatus)</p>
+                    }
+                    <form @onsubmit="StartBot">
+                        <p class="muted">@L["A bot buys and sells by a fixed rule while this app is running. It uses up to 25% of your account and sells if it's down 10%."]</p>
+                        <label class="field">
+                            <span>@L["Rule"]</span>
+                            <select value="@Strategy(chosen)" @onchange="e => _strategies[_symbol] = (string)e.Value!">
+                                @foreach (var name in BotChoices(chosen.Bot))
+                                {
+                                    <option value="@name">@Label(name)</option>
+                                }
+                            </select>
+                        </label>
+                        <p class="muted">@(Family(Strategy(chosen)) is { } family ? L[family.Description] : "")</p>
+                        <div class="buttons">
+                            @if (chosen.Bot is null)
+                            {
+                                <button disabled="@_busy">@L["Start bot"]</button>
+                            }
+                            else
+                            {
+                                <button type="button" disabled="@_busy" @onclick="StopBot">@L["Stop bot"]</button>
+                                @if (Strategy(chosen) != chosen.Bot)
+                                {
+                                    <button disabled="@_busy">@L["Use this rule"]</button>
+                                }
+                            }
+                        </div>
+                    </form>
+                </details>
+            </section>
+        </aside>
+    </div>
+
+    <section class="reset">
+        @if (_confirmReset)
+        {
+            <span>@L["This clears all positions, bots and orders. You can't undo it."]</span>
+            <button class="danger" disabled="@_busy" @onclick="Reset">@L["Clear everything"]</button>
+            <button @onclick="() => _confirmReset = false">@L["Cancel"]</button>
+        }
+        else
+        {
+            <button class="quiet" @onclick="() => _confirmReset = true">@L["Start again with {0}", Format.EuroShort((double)TradingEngine.StartCapital)]</button>
+        }
+        <span role="status">@(_notice is { Symbol: null } reset ? reset.Text : "")</span>
+    </section>
+}
+
+@code {
+    /// <param name="Symbol">Null when the notice is about the account as a whole.</param>
+    private sealed record Notice(string? Symbol, string Text, bool Failed);
+
+    private readonly Dictionary<string, decimal> _amounts = [];
+    private readonly Dictionary<string, string> _strategies = [];
+    private readonly Dictionary<string, ElementReference> _rows = [];
+    private ElementReference _heading;
+    private string _symbol = Instrument.All[0].Symbol;
+    private Notice? _notice;
+    private bool _busy, _confirmReset;
+
+    // Only matters on small screens, where the ticket is a sheet over the page.
+    private bool _open;
+    private ElementReference? _focusNext;
+
+    private System.Globalization.CultureInfo _culture = System.Globalization.CultureInfo.CurrentCulture;
+
+    protected override void OnInitialized()
+    {
+        _culture = System.Globalization.CultureInfo.CurrentCulture;
+        Engine.Changed += Refresh;
+    }
+
+    public void Dispose() => Engine.Changed -= Refresh;
+
+    // The engine calls this on its own thread, which doesn't know the visitor's language. Being async keeps the
+    // change of culture inside this method.
+    private void Refresh() => _ = InvokeAsync(async () =>
+    {
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.CurrentUICulture = _culture;
+        StateHasChanged();
+        await Task.CompletedTask;
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusNext is not { } target) return;
+        _focusNext = null;
+        try { await target.FocusAsync(preventScroll: true); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    private void Choose(string symbol)
+    {
+        if (symbol != _symbol) _notice = null;
+        (_symbol, _open, _focusNext) = (symbol, true, _heading);
+    }
+
+    private void Close() => (_open, _focusNext) = (false, _rows[_symbol]);
+
+    private void CloseOnEscape(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _open) Close();
+    }
+
+    private decimal Amount => _amounts.GetValueOrDefault(_symbol, 1000);
+
+    private void SetAmount(object? value) =>
+        _amounts[_symbol] = decimal.TryParse(value as string, System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : 0;
+
+    private string Strategy(InstrumentView i) =>
+        _strategies.GetValueOrDefault(i.Instrument.Symbol) ?? i.Bot ?? StrategyCatalog.All[0].Default.Name;
+
+    private static IEnumerable<string> BotChoices(string? current)
+    {
+        var names = StrategyCatalog.All.Select(f => f.Default.Name);
+        return current is null ? names : names.Append(current).Distinct();
+    }
+
+    private static StrategyFamily? Family(string strategy) =>
+        StrategyCatalog.All.FirstOrDefault(f => f.Variants.Prepend(f.Default).Any(v => v.Name == strategy));
+
+    /// <summary>The plain family name; a variant picked by a backtest keeps its settings, to tell it apart.</summary>
+    private string Label(string strategy) => Family(strategy) switch
+    {
+        null => strategy,
+        var f when f.Default.Name == strategy => L[f.Name],
+        var f => $"{L[f.Name]} ({strategy})",
+    };
+
+    private string PlacedBy(string reason) => reason switch
+    {
+        "Manual" => L["You"],
+        "Bot: stop-loss" => L["Bot, to limit losses"],
+        _ => reason.StartsWith("Bot: ") ? $"Bot: {Label(reason[5..])}" : reason,
+    };
+
+    private string Status(string? status) => status switch
+    {
+        "waiting for daily prices" => L["It's waiting for enough price history."],
+        "invested" => L["It has bought and is holding on for now."],
+        "waiting for a new signal" => L["It's waiting for a new moment to buy."],
+        "wants to buy" => L["It wants to buy as soon as it can."],
+        "wants to sell" => L["It wants to sell as soon as it can."],
+        "no buy signal" => L["It's waiting for a good moment to buy."],
+        _ => status ?? "",
+    };
+
+    private static string Share(decimal part, decimal whole) => whole > 0 ? Format.Percent((double)(part / whole)) : "";
+    private static string Weight(decimal value) => Math.Max(value, 1).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private Task Buy()
+    {
+        var (symbol, amount) = (_symbol, Amount);
+        return Run(symbol, () => Engine.BuyAsync(symbol, amount), () => L["Bought {0} of {1}.", Format.Euro(amount), Instrument.Get(symbol).Name]);
+    }
+
+    private Task Sell()
+    {
+        var symbol = _symbol;
+        return Run(symbol, () => Engine.SellAsync(symbol), () =>
+            Engine.Snapshot?.Fills.FirstOrDefault(f => f.Symbol == symbol && f.Side == Side.Sell) is { } fill
+                ? fill.RealizedProfit < 0
+                    ? L["Sold all your {0}. You made a loss of {1}.", Instrument.Get(symbol).Name, Format.Euro(-fill.RealizedProfit)]
+                    : L["Sold all your {0}. You made a profit of {1}.", Instrument.Get(symbol).Name, Format.Euro(fill.RealizedProfit)]
+                : L["Sold all your {0}.", Instrument.Get(symbol).Name]);
+    }
+
+    private Task StartBot()
+    {
+        var symbol = _symbol;
+        var strategy = Strategy(Engine.Snapshot!.Instruments.First(i => i.Instrument.Symbol == symbol));
+        return Run(symbol, () => Engine.SetBotAsync(symbol, strategy), () => L["The bot is running: {0}.", Label(strategy)]);
+    }
+
+    private Task StopBot()
+    {
+        var symbol = _symbol;
+        return Run(symbol, () => Engine.SetBotAsync(symbol, null), () => L["The bot has stopped. Anything it bought is still yours."]);
+    }
+
+    private Task Reset()
+    {
+        _confirmReset = false;
+        return Run(null, async () =>
+        {
+            await Engine.ResetAsync();
+            _amounts.Clear();
+            _strategies.Clear();
+        }, () => L["Your account has been reset."]);
+    }
+
+    private async Task Run(string? symbol, Func<Task> command, Func<string> done)
+    {
+        if (_busy) return;
+        (_busy, _notice) = (true, null);
+        try
+        {
+            await command();
+            _notice = new Notice(symbol, done(), false);
+        }
+        catch (OrderRejectedException e) { _notice = new Notice(symbol, L[e.Template, e.Values], true); }
+        finally { _busy = false; }
+    }
+}

@@ -1,0 +1,36 @@
+@inherits LayoutComponentBase
+
+<a class="skip" href="@($"{Path}#content")">@L["Skip to content"]</a>
+
+<header class="bar">
+    <div class="brand">
+        <strong>PaperTrader</strong>
+        <small>@L["Real prices, pretend money"]</small>
+    </div>
+    <nav aria-label="@L["Main menu"]">
+        <NavLink href="" Match="NavLinkMatch.All">@L["My account"]</NavLink>
+        <NavLink href="backtest">@L["Test a strategy"]</NavLink>
+    </nav>
+    <div class="languages" role="group" aria-label="@L["Language"]">
+        @foreach (var (id, name) in Languages.All)
+        {
+            @* A target keeps Blazor from handling the link: the page has to load again in the new language. *@
+            <a href="language/@id?page=@Uri.EscapeDataString(Path)" target="_top" lang="@id" hreflang="@id" title="@name" aria-label="@name" aria-current="@(Languages.IsCurrent(id) ? "true" : null)">@id.ToUpperInvariant()</a>
+        }
+    </div>
+</header>
+
+<main id="content" tabindex="-1">@Body</main>
+
+<div id="blazor-error-ui" role="alert" data-nosnippet>
+    <span>@L["Something went wrong. Reload the page to carry on."]</span>
+    <a href="." class="reload">@L["Reload"]</a>
+    <button class="dismiss" aria-label="@L["Close"]">✕</button>
+</div>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    // The page has a base path, so a bare "#content" would lead to the overview.
+    private string Path => Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0];
+}

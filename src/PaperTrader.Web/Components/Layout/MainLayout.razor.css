@@ -1,0 +1,26 @@
+main:focus { outline: none; }
+
+/* Blazor shows this with an inline display: block. */
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    inset: auto var(--space-m) var(--space-m);
+    z-index: 1000;
+    max-width: var(--sheet);
+    margin: 0 auto;
+    padding: var(--space-s) var(--space-2xl) var(--space-s) var(--space-m);
+    border-radius: var(--round-m);
+    background: var(--ink);
+    color: var(--page);
+}
+
+    #blazor-error-ui a { color: inherit; font-weight: 600; }
+
+    #blazor-error-ui .dismiss {
+        position: absolute;
+        right: 0;
+        top: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+    }
