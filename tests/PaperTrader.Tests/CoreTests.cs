@@ -30,6 +30,41 @@ public class IndicatorTests
         Assert.True(s.WantsLong([1, 2, 3, 2], true));
         Assert.False(s.WantsLong([1, 2, 3, 1], true));
     }
+
+    [Fact]
+    public void Momentum_compares_the_price_with_a_number_of_days_ago()
+    {
+        var s = new Momentum(2);
+        Assert.True(s.WantsLong([9, 2, 1, 3], false));
+        Assert.False(s.WantsLong([1, 3, 1, 3], true));
+    }
+
+    [Fact]
+    public void Below_average_buys_well_below_the_average_and_sells_at_the_average()
+    {
+        var s = new BelowAverage(4, 10);
+        Assert.False(s.WantsLong([100, 100, 100, 90], false)); // 7.7% below the average of 97.5
+        Assert.True(s.WantsLong([100, 100, 100, 80], false));
+        Assert.True(s.WantsLong([100, 100, 100, 90], true));
+        Assert.False(s.WantsLong([90, 90, 90, 90], true));
+    }
+
+    [Fact]
+    public void Streak_buys_after_falls_in_a_row_and_sells_after_rises_in_a_row()
+    {
+        var s = new Streak(3, 2);
+        Assert.True(s.WantsLong([4, 3, 2, 1], false));
+        Assert.False(s.WantsLong([4, 3, 3, 2], false)); // an unchanged day breaks the streak
+        Assert.True(s.WantsLong([4, 3, 2, 3], true));
+        Assert.False(s.WantsLong([4, 2, 3, 4], true));
+    }
+
+    [Fact]
+    public void Every_variant_has_its_own_name() // bots are stored by name
+    {
+        var names = StrategyCatalog.All.SelectMany(f => f.Variants.Append(f.Default).Distinct()).Select(s => s.Name).ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+    }
 }
 
 public class BacktesterTests

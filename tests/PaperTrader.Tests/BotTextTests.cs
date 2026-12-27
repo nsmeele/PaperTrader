@@ -52,6 +52,14 @@ public sealed class BotTextTests : IDisposable
         Assert.Equal(texts.Count, texts.Distinct().Count());
     }
 
+    [Fact]
+    public void Every_strategy_is_explained_both_before_and_after_buying() =>
+        Assert.All(StrategyCatalog.All, f => Assert.All(new[] { false, true }, held =>
+        {
+            Assert.NotEqual("", BotText.Facts(_texts, f.Default.Name, new Reading(1, 2), held));
+            Assert.NotEqual("", BotText.Rule(_texts, f.Default.Name, new Reading(1, 2), held));
+        }));
+
     [Theory]
     [InlineData(BotStatus.WantsToBuy, false, 2500, false, "There is no fresh price")]
     [InlineData(BotStatus.WantsToSell, false, 2500, false, "There is no fresh price")]

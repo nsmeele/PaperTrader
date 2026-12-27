@@ -14,6 +14,9 @@ public interface IStrategy
     /// <summary>Number of closes needed before the strategy may give a signal.</summary>
     int Warmup { get; }
 
+    /// <summary>True when a fall is the reason to buy and a rise the reason to sell.</summary>
+    bool BuysOnFall => false;
+
     bool WantsLong(ReadOnlySpan<double> closes, bool isLong);
 
     /// <summary>The numbers behind the signal, to explain it. Needs as many closes as the signal itself.</summary>
@@ -48,6 +51,7 @@ public sealed record RsiReversion(int Period, double BuyBelow, double SellAbove)
 {
     public string Name => $"RSI {Period} ({BuyBelow:0}/{SellAbove:0})";
     public int Warmup => Period * 10;
+    public bool BuysOnFall => true;
 
     public Reading Read(ReadOnlySpan<double> closes, bool isLong) =>
         new(Indicators.Rsi(closes[^Warmup..], Period), isLong ? SellAbove : BuyBelow);
@@ -78,8 +82,68 @@ public sealed record Breakout(int Entry, int Exit) : IStrategy
     }
 }
 
+/// <summary>Momentum: long while the price is higher than it was a number of days ago.</summary>
+public sealed record Momentum(int Days) : IStrategy
+{
+    public string Name => $"Momentum {Days}";
+    public int Warmup => Days + 1;
+
+    public Reading Read(ReadOnlySpan<double> closes, bool isLong) => new(closes[^1], closes[^(Days + 1)]);
+
+    public bool WantsLong(ReadOnlySpan<double> closes, bool isLong)
+    {
+        var (last, before) = Read(closes, isLong);
+        return last > before;
+    }
+}
+
+/// <summary>Mean reversion: buy well below the average price, sell once the price is back at the average.</summary>
+public sealed record BelowAverage(int Days, int Percent) : IStrategy
+{
+    public string Name => $"Below average {Days} ({Percent}%)";
+    public int Warmup => Days;
+    public bool BuysOnFall => true;
+
+    public Reading Read(ReadOnlySpan<double> closes, bool isLong)
+    {
+        var average = Indicators.Average(closes[^Days..]);
+        return new(closes[^1], isLong ? average : average * (1 - Percent / 100d));
+    }
+
+    public bool WantsLong(ReadOnlySpan<double> closes, bool isLong)
+    {
+        var (last, limit) = Read(closes, isLong);
+        return last < limit;
+    }
+}
+
+/// <summary>Buy after Falls falling days in a row, sell after Rises rising days in a row.</summary>
+public sealed record Streak(int Falls, int Rises) : IStrategy
+{
+    public string Name => $"Streak {Falls}/{Rises}";
+    public int Warmup => Math.Max(Falls, Rises) + 1;
+    public bool BuysOnFall => true;
+
+    public Reading Read(ReadOnlySpan<double> closes, bool isLong) =>
+        new(Indicators.DaysInARow(closes, rising: isLong), isLong ? Rises : Falls);
+
+    public bool WantsLong(ReadOnlySpan<double> closes, bool isLong)
+    {
+        var (days, limit) = Read(closes, isLong);
+        return isLong ? days < limit : days >= limit;
+    }
+}
+
 public static class Indicators
 {
+    /// <summary>Number of days up to the last one that all closed higher, or all lower, than the day before.</summary>
+    public static int DaysInARow(ReadOnlySpan<double> closes, bool rising)
+    {
+        var days = 0;
+        for (var i = closes.Length - 1; i > 0 && (rising ? closes[i] > closes[i - 1] : closes[i] < closes[i - 1]); i--) days++;
+        return days;
+    }
+
     public static double Average(ReadOnlySpan<double> values)
     {
         double sum = 0;
@@ -156,6 +220,19 @@ public static class StrategyCatalog
                 from exit in new[] { 10, 20, 50 }
                 where exit < entry
                 select new Breakout(entry, exit)]),
+        new("momentum", "Riding the rise", "Buys when the price is higher than a while ago and sells when it is lower.",
+            new Momentum(120),
+            [.. new[] { 20, 60, 90, 120, 180, 250 }.Select(days => new Momentum(days))]),
+        new("average", "Cheaper than usual", "Buys when the price is well below its recent average and sells once it is back.",
+            new BelowAverage(50, 5),
+            [.. from days in new[] { 20, 50, 100 }
+                from percent in new[] { 3, 5, 10, 15 }
+                select new BelowAverage(days, percent)]),
+        new("streak", "Several falls in a row", "Buys after a few falling days in a row and sells after a few rising days.",
+            new Streak(3, 2),
+            [.. from falls in new[] { 2, 3, 4, 5 }
+                from rises in new[] { 1, 2, 3 }
+                select new Streak(falls, rises)]),
     ];
 
     public static StrategyFamily Get(string id) => All.First(f => f.Id == id);

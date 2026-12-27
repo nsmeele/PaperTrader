@@ -35,7 +35,7 @@ public sealed record Trigger(double Price, int Days, bool Above)
         }
 
         // Dip buyers act on a fall and sell on a rise; the others do the opposite.
-        var above = strategy is RsiReversion ? isLong : !isLong;
+        var above = strategy.BuysOnFall ? isLong : !isLong;
         double no = above ? closes[^1] / 10 : closes[^1] * 10, yes = above ? closes[^1] * 10 : closes[^1] / 10;
         if (Flips(no) || !Flips(yes)) return null;
         for (var i = 0; i < 50; i++)

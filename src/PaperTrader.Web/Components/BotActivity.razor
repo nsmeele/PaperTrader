@@ -1,58 +1,78 @@
 @* What every bot sees, what it is waiting for, and what it has done so far. *@
+@using System.Globalization
 
 @if (Snapshot.BotEvents.Count > 0 || Snapshot.Instruments.Any(i => i.Bot is not null))
 {
     <section class="card">
         <h2>@L["What your bots are doing"]</h2>
-        @foreach (var i in Snapshot.Instruments.Where(i => i.Bot is not null))
-        {
-            var held = i.Position is not null;
-            <div class="bot" @key="i.Instrument.Symbol">
-                <h3>@i.Instrument.Name<small>@BotText.Label(L, i.Bot!)</small></h3>
-                @if (i.Trigger is { } trigger)
-                {
-                    <p class="status">@BotText.Status(L, i.BotStatus)</p>
-                    <p class="plan">@BotText.TriggerPrice(L, trigger, held)</p>
-                }
-                else
-                {
-                    <p class="plan">@BotText.Status(L, i.BotStatus)</p>
-                }
-                @if (BotText.Obstacle(L, i, Snapshot.BuyingPaused) is { Length: > 0 } obstacle)
-                {
-                    <p>@obstacle</p>
-                }
-                @if (i.Quote is { } quote)
-                {
-                    <dl>
-                        <div><dt>@L["Price now"]</dt><dd>@Format.Euro(quote.Price)</dd></div>
-                        @if (i.Trigger is { } goal && BotText.ToGo(L, goal, quote.Price) is { Length: > 0 } toGo)
+        <div class="bots">
+            @foreach (var i in Snapshot.Instruments.Where(i => i.Bot is not null))
+            {
+                var held = i.Position is not null;
+                <div class="bot" @key="i.Instrument.Symbol">
+                    <h3>@i.Instrument.Name<small>@BotText.Label(L, i.Bot!)</small></h3>
+                    @if (i.Trigger is { } trigger)
+                    {
+                        <p class="status">@BotText.Status(L, i.BotStatus)</p>
+                        <p class="plan">@BotText.TriggerPrice(L, trigger, held)</p>
+                    }
+                    else
+                    {
+                        <p class="plan">@BotText.Status(L, i.BotStatus)</p>
+                    }
+                    @if (BotText.Obstacle(L, i, Snapshot.BuyingPaused) is { Length: > 0 } obstacle)
+                    {
+                        <p>@obstacle</p>
+                    }
+                    @if (i.Quote is { } quote)
+                    {
+                        @if (i.Trigger is { } target)
                         {
-                            <div><dt>@L["Still to go"]</dt><dd>@toGo</dd></div>
+                            var track = PriceTrack.Of(quote.Price, (decimal)target.Price, i.StopLossPrice);
+                            @* Only a picture of the amounts in the text around it. *@
+                            <div class="track" aria-hidden="true">
+                                @if (BotText.ToGo(L, target, quote.Price) != "")
+                                {
+                                    <span class="way" style="left:@Css(track.WayStart);width:@Css(track.WayLength)"></span>
+                                }
+                                @if (track.Stop is { } low)
+                                {
+                                    <span class="stop" style="left:@Css(low)"></span>
+                                }
+                                <span class="goal" style="left:@Css(track.Goal)"></span>
+                                <span class="now" style="left:@Css(PriceTrack.Now)"></span>
+                            </div>
                         }
-                        @if (i.Trigger is not null && !held && i.MaxBuy >= TradingEngine.SmallestBotOrder)
-                        {
-                            <div><dt>@L["Will spend about"]</dt><dd>@Format.EuroRough(i.MaxBuy)</dd></div>
-                        }
-                    </dl>
-                }
-                @if (i.StopLossPrice is { } stop)
-                {
-                    <p>@L["To limit losses, it also sells if the price drops to {0}.", Format.Euro(stop)]</p>
-                }
-                @if (i.BotView is { } view)
-                {
-                    <details>
-                        <summary>@L["How this bot decides"]</summary>
-                        <p>@BotText.Rule(L, i.Bot!, view.Reading, held)</p>
-                        <p>@BotText.Facts(L, i.Bot!, view.Reading, held)</p>
-                        <p class="muted">@L["Based on daily prices up to {0}. The bot looks again after each new day, so the amounts can change.", Format.Date(view.Day)]</p>
-                    </details>
-                }
-            </div>
-        }
+                        <dl>
+                            <div><dt class="is-now">@L["Price now"]</dt><dd>@Format.Euro(quote.Price)</dd></div>
+                            @if (i.Trigger is { } goal && BotText.ToGo(L, goal, quote.Price) is { Length: > 0 } toGo)
+                            {
+                                <div><dt class="is-way">@L["Still to go"]</dt><dd>@toGo</dd></div>
+                            }
+                            @if (i.Trigger is not null && !held && i.MaxBuy >= TradingEngine.SmallestBotOrder)
+                            {
+                                <div><dt>@L["Will spend about"]</dt><dd>@Format.EuroRough(i.MaxBuy)</dd></div>
+                            }
+                        </dl>
+                    }
+                    @if (i.StopLossPrice is { } stop)
+                    {
+                        <p class="is-stop">@L["To limit losses, it also sells if the price drops to {0}.", Format.Euro(stop)]</p>
+                    }
+                    @if (i.BotView is { } view)
+                    {
+                        <details>
+                            <summary>@L["How this bot decides"]</summary>
+                            <p>@BotText.Rule(L, i.Bot!, view.Reading, held)</p>
+                            <p>@BotText.Facts(L, i.Bot!, view.Reading, held)</p>
+                            <p class="muted">@L["Based on daily prices up to {0}. The bot looks again after each new day, so the amounts can change.", Format.Date(view.Day)]</p>
+                        </details>
+                    }
+                </div>
+            }
+        </div>
 
-        <h3>@L["Bot logbook"]</h3>
+        <h3 class="logbook">@L["Bot logbook"]</h3>
         @if (Snapshot.BotEvents.Count == 0)
         {
             <p class="muted">@L["Nothing yet. The first line appears after the bot has checked the prices."]</p>
@@ -75,6 +95,9 @@
     private const int Shown = 5;
 
     [Parameter, EditorRequired] public required EngineSnapshot Snapshot { get; set; }
+
+    // CSS needs a decimal point, also when the visitor reads Dutch.
+    private static string Css(double percent) => percent.ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
     private RenderFragment Lines(IEnumerable<BotEvent> events) =>
         @<ul class="recent">

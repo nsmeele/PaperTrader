@@ -219,4 +219,21 @@
   <data name="{0} down" xml:space="preserve"><value>{0} omlaag</value></data>
   <data name="Will spend about" xml:space="preserve"><value>Legt dan ongeveer in</value></data>
   <data name="How this bot decides" xml:space="preserve"><value>Zo beslist deze bot</value></data>
+  <data name="Riding the rise" xml:space="preserve"><value>Meeliften op een stijging</value></data>
+  <data name="Cheaper than usual" xml:space="preserve"><value>Goedkoper dan normaal</value></data>
+  <data name="Several falls in a row" xml:space="preserve"><value>Paar dagen op rij gedaald</value></data>
+  <data name="Buys when the price is higher than a while ago and sells when it is lower." xml:space="preserve"><value>Koopt als de prijs hoger is dan een tijd geleden en verkoopt als die lager is.</value></data>
+  <data name="Buys when the price is well below its recent average and sells once it is back." xml:space="preserve"><value>Koopt als de prijs flink onder het gemiddelde van de laatste tijd ligt en verkoopt als die terug is op dat gemiddelde.</value></data>
+  <data name="Buys after a few falling days in a row and sells after a few rising days." xml:space="preserve"><value>Koopt na een paar dagen daling op rij en verkoopt na een paar dagen stijging op rij.</value></data>
+  <data name="Last closing price: {0}. The price {1} days earlier: {2}." xml:space="preserve"><value>Laatste slotprijs: {0}. De prijs {1} dagen eerder: {2}.</value></data>
+  <data name="Last closing price: {0}. Average over {1} days: {2}." xml:space="preserve"><value>Laatste slotprijs: {0}. Gemiddelde over {1} dagen: {2}.</value></data>
+  <data name="Last closing price: {0}. {1}% below the average over {2} days: {3}." xml:space="preserve"><value>Laatste slotprijs: {0}. {1}% onder het gemiddelde over {2} dagen: {3}.</value></data>
+  <data name="Rising days in a row: {0}." xml:space="preserve"><value>Aantal dagen stijging op rij: {0}.</value></data>
+  <data name="Falling days in a row: {0}." xml:space="preserve"><value>Aantal dagen daling op rij: {0}.</value></data>
+  <data name="It sells when the price is no longer higher than {0} days earlier." xml:space="preserve"><value>Hij verkoopt als de prijs niet meer hoger is dan {0} dagen eerder.</value></data>
+  <data name="It buys when the price is higher than {0} days earlier." xml:space="preserve"><value>Hij koopt als de prijs hoger is dan {0} dagen eerder.</value></data>
+  <data name="It sells when the price is back at its average over {0} days." xml:space="preserve"><value>Hij verkoopt als de prijs terug is op het gemiddelde over {0} dagen.</value></data>
+  <data name="It buys when the price is more than {0}% below its average over {1} days." xml:space="preserve"><value>Hij koopt als de prijs meer dan {0}% onder het gemiddelde over {1} dagen ligt.</value></data>
+  <data name="It sells when the number of rising days in a row reaches {0}." xml:space="preserve"><value>Hij verkoopt zodra het aantal dagen stijging op rij {0} is.</value></data>
+  <data name="It buys when the number of falling days in a row reaches {0}." xml:space="preserve"><value>Hij koopt zodra het aantal dagen daling op rij {0} is.</value></data>
 </root>

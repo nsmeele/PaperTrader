@@ -43,6 +43,11 @@ public static class BotText
         RsiReversion => L["Score from 0 (fell a lot) to 100 (rose a lot): {0}.", Format.Score(r.Now)],
         Breakout b when held => L["Last closing price: {0}. Lowest of the {1} days before: {2}.", Price(r.Now), b.Exit, Price(r.Limit)],
         Breakout b => L["Last closing price: {0}. Highest of the {1} days before: {2}.", Price(r.Now), b.Entry, Price(r.Limit)],
+        Momentum m => L["Last closing price: {0}. The price {1} days earlier: {2}.", Price(r.Now), m.Days, Price(r.Limit)],
+        BelowAverage b when held => L["Last closing price: {0}. Average over {1} days: {2}.", Price(r.Now), b.Days, Price(r.Limit)],
+        BelowAverage b => L["Last closing price: {0}. {1}% below the average over {2} days: {3}.", Price(r.Now), b.Percent, b.Days, Price(r.Limit)],
+        Streak when held => L["Rising days in a row: {0}.", (int)r.Now],
+        Streak => L["Falling days in a row: {0}.", (int)r.Now],
         _ => "",
     };
 
@@ -55,6 +60,12 @@ public static class BotText
         RsiReversion => L["It buys when the score is below {0}.", Format.Score(r.Limit)],
         Breakout when held => L["It sells when a day closes below the lowest price."],
         Breakout => L["It buys when a day closes above the highest price."],
+        Momentum m when held => L["It sells when the price is no longer higher than {0} days earlier.", m.Days],
+        Momentum m => L["It buys when the price is higher than {0} days earlier.", m.Days],
+        BelowAverage b when held => L["It sells when the price is back at its average over {0} days.", b.Days],
+        BelowAverage b => L["It buys when the price is more than {0}% below its average over {1} days.", b.Percent, b.Days],
+        Streak s when held => L["It sells when the number of rising days in a row reaches {0}.", s.Rises],
+        Streak s => L["It buys when the number of falling days in a row reaches {0}.", s.Falls],
         _ => "",
     };
 

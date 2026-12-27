@@ -32,7 +32,7 @@ public class ReportTests
         Assert.StartsWith("<!DOCTYPE html>", html);
         Assert.EndsWith("</html>", html.TrimEnd());
         Assert.All(Instrument.All, i => Assert.Contains($"<h2>{i.Name}</h2>", html));
-        Assert.Equal(Instrument.All.Count * 4, Regex.Count(html, "<path class=\"line"));
+        Assert.Equal(Instrument.All.Count * (StrategyCatalog.All.Count + 1), Regex.Count(html, "<path class=\"line"));
         Assert.DoesNotContain("NaN", html);
     }
 
