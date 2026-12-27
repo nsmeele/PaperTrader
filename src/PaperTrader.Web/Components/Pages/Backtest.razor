@@ -5,10 +5,12 @@
 @inject ILogger<Backtest> Log
 
 <PageTitle>@L["Test a strategy"] · PaperTrader</PageTitle>
-<h1>@L["Would this strategy have worked?"]</h1>
-<p class="lead">@L["See what would have happened to {0} if you had followed a simple rule. The test uses real prices from the past; the future can turn out differently.", Format.EuroShort(10_000)]</p>
+<section class="hero">
+    <h1>@L["Would this strategy have worked?"]</h1>
+    <p class="lead">@L["See what would have happened to {0} if you had followed a simple rule. The test uses real prices from the past; the future can turn out differently.", Format.EuroShort(10_000)]</p>
+</section>
 
-<form class="card setup" @onsubmit="Start">
+<form class="setup" @onsubmit="Start">
     <label class="field">
         <span>@L["What to buy"]</span>
         <select @bind="_symbol">
@@ -45,7 +47,7 @@
 <div role="status">
     @if (_busy && _result is null)
     {
-        <div class="card waiting"><p>@L["Testing on {0}…", Instrument.Get(_running).Name]</p></div>
+        <div class="waiting"><p>@L["Testing on {0}…", Instrument.Get(_running).Name]</p></div>
     }
     @if (_message is not null)
     {
@@ -55,7 +57,7 @@
 
 @if (_result is { } r)
 {
-    <section class="card">
+    <section class="outcome">
         <h2>@(r.Outcome.BeatsBuyAndHold ? L["Following the rule beat simply keeping {0}", r.Fund] : L["Simply keeping {0} did just as well or better", r.Fund])</h2>
         <dl class="versus">
             <div><dt>@L["Following the rule"]</dt><dd>@Format.EuroShort(r.Outcome.Unseen.Curve[^1].Equity)</dd></div>
@@ -79,11 +81,11 @@
         </div>
         <p class="muted">@L["Costs: 0.1% per order plus 0.05% slippage. The last row is flattering, because the version was chosen on that period."]</p>
         </details>
-        <button disabled="@_busy" @onclick="UseAsBot">@L["Let a bot follow this rule for {0}", r.Fund]</button>
+        <button class="primary" disabled="@_busy" @onclick="UseAsBot">@L["Let a bot follow this rule for {0}", r.Fund]</button>
         <div role="status">
             @if (_started is not null)
             {
-                <p class="message good">@_started <a href="">@L["See it in your account"]</a></p>
+                <p class="message good">@_started <a href="bots">@L["See what it is doing"]</a></p>
             }
         </div>
     </section>

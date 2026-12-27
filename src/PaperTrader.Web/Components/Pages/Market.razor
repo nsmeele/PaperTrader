@@ -1,0 +1,104 @@
+@page "/market"
+@inherits EnginePage
+
+<PageTitle>@L["What you can buy"] · PaperTrader</PageTitle>
+<section class="hero"><h1>@L["What you can buy"]</h1></section>
+
+@if (Engine.Snapshot is not { } s)
+{
+    <p role="status">@L["Loading your account…"]</p>
+}
+else
+{
+    var found = s.Instruments.Where(Matches).ToList();
+
+    @if (s.BuyingPaused)
+    {
+        <p class="message" role="status">@L["The account is down 5% or more today, so there will be no more buying until tomorrow. You can still sell."]</p>
+    }
+
+        <div class="filters">
+            <label class="search">
+                <span class="sr">@L["Search by name"]</span>
+                <input type="search" placeholder="@L["Search by name"]" @bind="_search" @bind:event="oninput" />
+            </label>
+            <div class="chips" role="group" aria-label="@L["Show"]">
+                <button aria-pressed="@Pressed(null)" @onclick="() => _group = null">@L["Everything"]</button>
+                @foreach (var name in Instrument.All.Select(i => i.Group).Distinct())
+                {
+                    <button aria-pressed="@Pressed(name)" @onclick="() => _group = name"><i class="dot @Kinds.Css(name)"></i>@L[name]</button>
+                }
+            </div>
+        </div>
+
+        @if (found.Count == 0)
+        {
+            <p class="muted" role="status">@L["Nothing found. Try another name, or show everything."]</p>
+        }
+        else
+        {
+            <table class="market">
+                <thead>
+                    <tr><th>@L["Name"]</th><th class="n">@L["Price"]</th><th class="n wide">@L["Today"]</th><th class="n wide">@L["You own"]</th></tr>
+                </thead>
+                @foreach (var group in found.GroupBy(i => i.Instrument.Group))
+                {
+                    // Said once in the heading when it goes for the whole group.
+                    var closed = group.All(i => i.Quote is not null && !i.CanTrade);
+                    <tbody @key="group.Key">
+                        <tr class="group"><th colspan="4" scope="rowgroup"><i class="dot @Kinds.Css(group.Key)"></i>@L[group.Key] @if (closed) { <span class="tag">@L["Closed now"]</span> }</th></tr>
+                        @foreach (var i in group)
+                        {
+                            var symbol = i.Instrument.Symbol;
+                            <tr @key="symbol">
+                                <td>
+                                    <a class="pick" href="market/@symbol">@i.Instrument.Name</a>
+                                    @if (i.Bot is not null)
+                                    {
+                                        <span class="tag">@L["Bot on"]</span>
+                                    }
+                                    <small>@L[i.Instrument.About]</small>
+                                    @if (i.Position is not null)
+                                    {
+                                        <small class="narrow">@L["{0} owned.", Format.Euro(i.Value)]</small>
+                                    }
+                                </td>
+                                <td class="n">
+                                    @if (i.Quote is { } q)
+                                    {
+                                        @Format.Price(q.Price)
+                                        @if (i.DayChange is { } today)
+                                        {
+                                            <small class="narrow @Format.Tone(today)">@Format.PercentSigned((double)today)</small>
+                                        }
+                                        @if (!i.CanTrade && !closed)
+                                        {
+                                            <small>@L["Closed now"]</small>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">@L["Loading…"]</span>
+                                    }
+                                </td>
+                                <td class="n wide @Format.Tone(i.DayChange ?? 0)">@(i.DayChange is { } d ? Format.PercentSigned((double)d) : "–")</td>
+                                <td class="n wide">@if (i.Position is not null) { <strong>@Format.Euro(i.Value)</strong> }</td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+            </table>
+        }
+}
+
+@code {
+    private string _search = "";
+    private string? _group;
+
+    private bool Matches(InstrumentView i) =>
+        (_group is null || i.Instrument.Group == _group) &&
+        (i.Instrument.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+            || L[i.Instrument.About].Value.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private string Pressed(string? group) => _group == group ? "true" : "false";
+}

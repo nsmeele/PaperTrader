@@ -26,7 +26,12 @@ public static class OrderReason
 public sealed record InstrumentView(
     Instrument Instrument, Quote? Quote, decimal? DayChange, bool CanTrade,
     Position? Position, decimal Value, decimal Profit, decimal MaxBuy, string? Bot, BotStatus? BotStatus,
-    BotView? BotView, decimal? StopLossPrice, Trigger? Trigger);
+    BotView? BotView, decimal? StopLossPrice, Trigger? Trigger)
+{
+    /// <summary>What the position cost, buying fee included.</summary>
+    public decimal Paid => Value - Profit;
+    public double ProfitShare => Paid > 0 ? (double)(Profit / Paid) : 0;
+}
 
 /// <summary>Immutable picture of the account; safe to read from any thread.</summary>
 public sealed record EngineSnapshot(

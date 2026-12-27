@@ -1,0 +1,164 @@
+@* Buying, selling, or handing it to a bot. *@
+@using System.Globalization
+@inject TradingEngine Engine
+
+@{ var chosen = View; }
+
+<aside class="trade" aria-label="@L["Trade"]">
+    <div role="status">
+        @if (_notice is { } n)
+        {
+            <p class="message @(n.Failed ? "bad" : "good")">@n.Text</p>
+        }
+    </div>
+
+    @if (!chosen.CanTrade)
+    {
+        <p class="message">@(chosen.Quote is null ? L["Waiting for the first price. You can trade once it arrives."] : L["The exchange is probably closed now. Shares and funds trade on weekdays during the day; crypto trades day and night."])</p>
+    }
+
+    @if (chosen.Bot is null)
+    {
+        var room = Math.Floor(chosen.MaxBuy);
+        <section>
+            <h2>@(chosen.Position is null ? L["Buy"] : L["Buy more"])</h2>
+            @if (room < 1)
+            {
+                <p class="muted">@(Snapshot.Cash < 1 ? L["You have no cash left. Sell something first."] : L["This position is already at the limit of 25% of your account."])</p>
+            }
+            else
+            {
+                <form @onsubmit="Buy">
+                    <label class="field">
+                        <span>@L["Amount in euros"]</span>
+                        <input type="number" inputmode="decimal" min="1" step="any" required aria-describedby="room" value="@_amount.ToString(CultureInfo.InvariantCulture)" @onchange="e => SetAmount(e.Value)" />
+                    </label>
+                    <div class="quick">
+                        @foreach (var preset in new[] { 250m, 500m, 1000m })
+                        {
+                            <button type="button" disabled="@(preset > room)" @onclick="() => _amount = preset">@Format.EuroShort((double)preset)</button>
+                        }
+                        <button type="button" @onclick="() => _amount = room">@L["Max"]</button>
+                    </div>
+                    <p class="muted" id="room">@L["You can buy up to {0}. Costs are about {1} per {2}.", Format.EuroShort((double)room), Format.EuroShort(1), Format.EuroShort(1000)]</p>
+                    <button class="primary" disabled="@(!chosen.CanTrade || _busy || Snapshot.BuyingPaused)">@L["Buy {0}", chosen.Instrument.Name]</button>
+                </form>
+            }
+        </section>
+    }
+
+    @if (chosen.Position is not null)
+    {
+        <section>
+            <h2>@L["Sell"]</h2>
+            <p class="muted">@L["You sell everything you have of it, now worth {0}.", Format.Euro(chosen.Value)]</p>
+            <button disabled="@(!chosen.CanTrade || _busy)" @onclick="Sell">@L["Sell all"]</button>
+        </section>
+    }
+
+    <section>
+        <details open="@(chosen.Bot is not null)">
+            <summary>@(chosen.Bot is null ? L["Let a bot do it for me"] : L["A bot is trading this for you"])</summary>
+            <form @onsubmit="StartBot">
+                @if (chosen.Bot is null)
+                {
+                    <p class="muted">@L["A bot buys and sells by a fixed rule while this app is running. It uses up to 25% of your account and sells if it's down 10%."]</p>
+                }
+                <label class="field">
+                    <span>@L["Rule"]</span>
+                    <select value="@Strategy(chosen)" @onchange="e => _strategy = (string)e.Value!">
+                        @foreach (var name in BotChoices(chosen.Bot))
+                        {
+                            <option value="@name">@BotText.Label(L, name)</option>
+                        }
+                    </select>
+                </label>
+                <p class="muted">@(StrategyCatalog.FamilyOf(Strategy(chosen)) is { } family ? L[family.Description] : "")</p>
+                <div class="buttons">
+                    @if (chosen.Bot is null)
+                    {
+                        <button disabled="@_busy">@L["Start bot"]</button>
+                    }
+                    else
+                    {
+                        <button type="button" disabled="@_busy" @onclick="StopBot">@L["Stop bot"]</button>
+                        @if (Strategy(chosen) != chosen.Bot)
+                        {
+                            <button disabled="@_busy">@L["Use this rule"]</button>
+                        }
+                    }
+                </div>
+            </form>
+        </details>
+    </section>
+
+    <p class="venue">@L[chosen.Instrument.Venue.Details]</p>
+</aside>
+
+@code {
+    private sealed record Notice(string Text, bool Failed);
+
+    [Parameter, EditorRequired] public required EngineSnapshot Snapshot { get; set; }
+    [Parameter, EditorRequired] public required InstrumentView View { get; set; }
+
+    private string Symbol => View.Instrument.Symbol;
+    private decimal _amount = 1000;
+    private string? _strategy;
+    private Notice? _notice;
+    private bool _busy;
+
+    private void SetAmount(object? value) =>
+        _amount = decimal.TryParse(value as string, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) ? amount : 0;
+
+    private string Strategy(InstrumentView i) =>
+        _strategy ?? i.Bot ?? StrategyCatalog.All[0].Default.Name;
+
+    private static IEnumerable<string> BotChoices(string? current)
+    {
+        var names = StrategyCatalog.All.Select(f => f.Default.Name);
+        return current is null ? names : names.Append(current).Distinct();
+    }
+
+    private Task Buy()
+    {
+        var (symbol, amount) = (Symbol, _amount);
+        return Run(() => Engine.BuyAsync(symbol, amount), () => L["Bought {0} of {1}.", Format.Euro(amount), Instrument.Get(symbol).Name]);
+    }
+
+    private Task Sell()
+    {
+        var symbol = Symbol;
+        return Run(() => Engine.SellAsync(symbol), () =>
+            Engine.Snapshot?.Fills.FirstOrDefault(f => f.Symbol == symbol && f.Side == Side.Sell) is { } fill
+                ? fill.RealizedProfit < 0
+                    ? L["Sold all your {0}. You made a loss of {1}.", Instrument.Get(symbol).Name, Format.Euro(-fill.RealizedProfit)]
+                    : L["Sold all your {0}. You made a profit of {1}.", Instrument.Get(symbol).Name, Format.Euro(fill.RealizedProfit)]
+                : L["Sold all your {0}.", Instrument.Get(symbol).Name]);
+    }
+
+    private Task StartBot()
+    {
+        var symbol = Symbol;
+        var strategy = Strategy(Engine.Snapshot!.Instruments.First(i => i.Instrument.Symbol == symbol));
+        return Run(() => Engine.SetBotAsync(symbol, strategy), () => L["The bot is running: {0}.", BotText.Label(L, strategy)]);
+    }
+
+    private Task StopBot()
+    {
+        var symbol = Symbol;
+        return Run(() => Engine.SetBotAsync(symbol, null), () => L["The bot has stopped. Anything it bought is still yours."]);
+    }
+
+    private async Task Run(Func<Task> command, Func<string> done)
+    {
+        if (_busy) return;
+        (_busy, _notice) = (true, null);
+        try
+        {
+            await command();
+            _notice = new Notice(done(), false);
+        }
+        catch (OrderRejectedException e) { _notice = new Notice(L[e.Template, e.Values], true); }
+        finally { _busy = false; }
+    }
+}

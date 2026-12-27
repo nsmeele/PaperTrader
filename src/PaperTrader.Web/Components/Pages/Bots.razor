@@ -1,0 +1,32 @@
+@page "/bots"
+@inherits EnginePage
+
+<PageTitle>@L["Your bots"] · PaperTrader</PageTitle>
+<section class="hero"><h1>@L["What your bots are doing"]</h1></section>
+
+@if (Engine.Snapshot is not { } s)
+{
+    <p role="status">@L["Loading your account…"]</p>
+}
+else if (s.BotEvents.Count == 0 && s.Instruments.All(i => i.Bot is null))
+{
+    <section class="start">
+        <h2>@L["No bots yet"]</h2>
+        <p>@L["A bot buys and sells by a fixed rule while this app is running. Pick something, then choose “Let a bot do it for me”."]</p>
+        <a class="button primary" href="market">@L["See what you can buy"]</a>
+    </section>
+}
+else
+{
+    <div class="bots">
+        @foreach (var i in s.Instruments.Where(i => i.Bot is not null))
+        {
+            <BotCard @key="i.Instrument.Symbol" View="i" BuyingPaused="s.BuyingPaused" Named />
+        }
+    </div>
+
+    <section class="logbook">
+        <h2>@L["Bot logbook"]</h2>
+        <BotLog Events="s.BotEvents" Named />
+    </section>
+}

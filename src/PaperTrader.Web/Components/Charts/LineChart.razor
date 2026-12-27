@@ -34,11 +34,11 @@
         </svg>
         @foreach (var tick in _ticks)
         {
-            <span class="ytick" style="top:@N(Y(tick) / H * 100)%">@Format.EuroShort(tick)</span>
+            <span class="ytick" style="top:@N(Y(tick) / H * 100)%">@Tick(tick)</span>
         }
         @if (Baseline is { } start)
         {
-            <span class="baselabel" style="top:@N(Y(start) / H * 100)%">@L["Start"]</span>
+            <span class="baselabel @_labelPlace" style="top:@N(Y(start) / H * 100)%">@BaselineLabel</span>
         }
         <div class="cross" hidden></div>
         <div class="tip" role="status" hidden></div>
@@ -60,32 +60,41 @@
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter] public string DateFormat { get; set; } = "d MMM yyyy";
 
-    /// <summary>Draws a dashed reference line and, for a single series, fills the gap between it and the line.</summary>
+    /// <summary>Draws a dashed reference line.</summary>
     [Parameter] public double? Baseline { get; set; }
+    [Parameter] public string BaselineLabel { get; set; } = "";
+
+    /// <summary>Fills the gap between a single series and the reference line.</summary>
+    [Parameter] public bool Fill { get; set; }
+
+    /// <summary>For the price of one unit, which can be far below a euro.</summary>
+    [Parameter] public bool Prices { get; set; }
 
     private ElementReference _root;
     private IJSObjectReference? _module;
     private List<string> _paths = [];
     private List<double> _ticks = [];
     private string? _area;
+    private string _labelPlace = "";
     private string _json = "", _first = "", _last = "";
-    private double _min, _max;
+    private double _min, _max, _step;
 
     protected override void OnParametersSet()
     {
         var times = Series[0].Points;
         (_min, _max) = (Series.Min(s => s.Points.Min(p => p.Value)), Series.Max(s => s.Points.Max(p => p.Value)));
         if (Baseline is { } include) (_min, _max) = (Math.Min(_min, include), Math.Max(_max, include));
-        var pad = Math.Max((_max - _min) * 0.08, Math.Max(Math.Abs(_max) * 0.001, 1));
+        var pad = Math.Max((_max - _min) * 0.08, Math.Max(Math.Abs(_max) * 0.001, SmallestStep));
         (_min, _max) = (_min - pad, _max + pad);
-        _ticks = Ticks(_min, _max);
+        (_ticks, _step) = Ticks(_min, _max);
 
         var start = times[0].Time;
         var span = Math.Max((times[^1].Time - start).TotalSeconds, 1);
         double X(DateTime t) => (t - start).TotalSeconds / span;
 
         _paths = [.. Series.Select(s => "M" + string.Join("L", s.Points.Select(p => $"{N(X(p.Time) * W)} {N(Y(p.Value))}")))];
-        _area = Baseline is { } level && Series.Count == 1 ? $"{_paths[0]}L{N(W)} {N(Y(level))}L0 {N(Y(level))}Z" : null;
+        _area = Fill && Baseline is { } level && Series.Count == 1 ? $"{_paths[0]}L{N(W)} {N(Y(level))}L0 {N(Y(level))}Z" : null;
+        _labelPlace = Baseline is { } line ? LabelPlace(line, X) : "";
         var culture = Format.Culture;
         _first = times[0].Time.ToString(DateFormat, culture);
         _last = times[^1].Time.ToString(DateFormat, culture);
@@ -93,7 +102,7 @@
         {
             x = times.Select(p => Math.Round(X(p.Time), 5)),
             label = times.Select(p => p.Time.ToString(DateFormat, culture)),
-            series = Series.Select(s => new { name = s.Name, text = s.Points.Select(p => Format.Euro((decimal)p.Value)) }),
+            series = Series.Select(s => new { name = s.Name, text = s.Points.Select(p => Prices ? Format.Price((decimal)p.Value) : Format.Euro((decimal)p.Value)) }),
         });
     }
 
@@ -113,14 +122,28 @@
     // SVG and CSS need a decimal point, whatever the current culture is.
     private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
-    private static List<double> Ticks(double min, double max)
+    /// <summary>The first corner along the reference line where no series runs through the label.</summary>
+    private string LabelPlace(double line, Func<DateTime, double> x)
+    {
+        const double Width = 0.25, Height = 0.16;
+        bool Free(bool left, bool above) => !Series.Any(s => s.Points.Any(p =>
+            (left ? x(p.Time) < Width : x(p.Time) > 1 - Width)
+            && (Y(line) - Y(p.Value)) / H is var height && (above ? height is > 0 and < Height : height is < 0 and > -Height)));
+        return Free(false, false) ? "" : Free(false, true) ? "above" : Free(true, false) ? "left" : Free(true, true) ? "left above" : "";
+    }
+
+    private double SmallestStep => Prices ? 0 : 1;
+
+    private string Tick(double v) => _step >= 1 ? Format.EuroShort(v) : Format.EuroFine(v, Math.Max(2, (int)Math.Ceiling(-Math.Log10(_step))));
+
+    private (List<double>, double) Ticks(double min, double max)
     {
         var raw = (max - min) / 4;
         var power = Math.Pow(10, Math.Floor(Math.Log10(raw)));
-        var step = Math.Max((raw / power) switch { < 1.5 => 1, < 3.5 => 2, < 7.5 => 5, _ => 10 } * power, 1);
+        var step = Math.Max((raw / power) switch { < 1.5 => 1, < 3.5 => 2, < 7.5 => 5, _ => 10 } * power, SmallestStep);
         var ticks = new List<double>();
         for (var t = Math.Ceiling(min / step) * step; t <= max; t += step) ticks.Add(t);
-        return ticks;
+        return (ticks, step);
     }
 
     public async ValueTask DisposeAsync()

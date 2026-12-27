@@ -8,8 +8,10 @@
         <small>@L["Real prices, pretend money"]</small>
     </div>
     <nav aria-label="@L["Main menu"]">
-        <NavLink href="" Match="NavLinkMatch.All">@L["My account"]</NavLink>
-        <NavLink href="backtest">@L["Test a strategy"]</NavLink>
+        <NavLink href="" Match="NavLinkMatch.All">@L["Portfolio"]</NavLink>
+        <NavLink href="market">@L["Buy"]</NavLink>
+        <NavLink href="bots">@L["Bots"]</NavLink>
+        <NavLink href="backtest">@L["Test"]</NavLink>
     </nav>
     <div class="languages" role="group" aria-label="@L["Language"]">
         @foreach (var (id, name) in Languages.All)

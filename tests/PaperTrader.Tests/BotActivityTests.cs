@@ -59,8 +59,7 @@ public class BotActivityTests
         var instrument = Instrument.All[0];
         var view = new InstrumentView(instrument, new Quote(instrument.Symbol, price, DateTimeOffset.UnixEpoch), null, true,
             null, 0, 0, 2500, "Breakout 55/20", BotStatus.Waiting, null, null, trigger);
-        var snapshot = new EngineSnapshot(10_000, 10_000, 0, false, [view], [], [], []);
-        return await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BotActivity>(
-            ParameterView.FromDictionary(new Dictionary<string, object?> { ["Snapshot"] = snapshot }))).ToHtmlString());
+        return await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BotCard>(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { ["View"] = view }))).ToHtmlString());
     }
 }

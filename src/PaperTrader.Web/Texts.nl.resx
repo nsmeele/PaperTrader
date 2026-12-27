@@ -6,22 +6,16 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="Your account" xml:space="preserve"><value>Je rekening</value></data>
   <data name="Loading your account…" xml:space="preserve"><value>Je rekening wordt geladen…</value></data>
-  <data name="since you started with {0}," xml:space="preserve"><value>sinds je begon met {0},</value></data>
-  <data name="so far today" xml:space="preserve"><value>vandaag tot nu toe</value></data>
   <data name="Account value over time" xml:space="preserve"><value>Waarde van je rekening door de tijd</value></data>
   <data name="Your chart appears here in about 5 minutes, once there are two points to draw." xml:space="preserve"><value>Je grafiek verschijnt hier over ongeveer 5 minuten, zodra er twee meetpunten zijn.</value></data>
   <data name="Make your first trade" xml:space="preserve"><value>Doe je eerste aankoop</value></data>
   <data name="Pick something" xml:space="preserve"><value>Kies iets</value></data>
-  <data name="from the list below. A fund spreads your money, so it usually moves less than a single company." xml:space="preserve"><value>uit de lijst hieronder. Een fonds spreidt je geld en schommelt daardoor meestal minder dan één bedrijf.</value></data>
   <data name="Choose an amount" xml:space="preserve"><value>Kies een bedrag</value></data>
   <data name="and buy. It's pretend money, so you can't lose anything real." xml:space="preserve"><value>en koop. Het is nepgeld, dus je kunt niets echt verliezen.</value></data>
   <data name="Watch what it does." xml:space="preserve"><value>Kijk wat het doet.</value></data>
   <data name="Sell whenever its exchange is open." xml:space="preserve"><value>Verkopen kan zodra de beurs open is.</value></data>
   <data name="The account is down 5% or more today, so there will be no more buying until tomorrow. You can still sell." xml:space="preserve"><value>Je rekening staat vandaag 5% of meer lager. Kopen kan daarom pas morgen weer. Verkopen kan nog wel.</value></data>
-  <data name="Where your money is" xml:space="preserve"><value>Waar je geld zit</value></data>
-  <data name="{0}, {1}, {2} of your account" xml:space="preserve"><value>{0}, {1}, {2} van je rekening</value></data>
   <data name="Cash" xml:space="preserve"><value>Vrij geld</value></data>
-  <data name="{0} in cash. To spread your risk, you can put up to 25% of your account into one thing." xml:space="preserve"><value>Je hebt {0} vrij. Om je risico te spreiden kun je hooguit 25% van je rekening in één ding steken.</value></data>
   <data name="What you can buy" xml:space="preserve"><value>Wat je kunt kopen</value></data>
   <data name="Name" xml:space="preserve"><value>Naam</value></data>
   <data name="Price" xml:space="preserve"><value>Prijs</value></data>
@@ -32,7 +26,6 @@
   <data name="Closed now" xml:space="preserve"><value>Nu gesloten</value></data>
   <data name="Loading…" xml:space="preserve"><value>Laden…</value></data>
   <data name="Recent orders" xml:space="preserve"><value>Laatste orders</value></data>
-  <data name="No orders yet. Pick something from the list above to buy it, or let a bot do it for you." xml:space="preserve"><value>Nog geen orders. Kies iets uit de lijst hierboven om het te kopen, of laat een bot het doen.</value></data>
   <data name="Bought" xml:space="preserve"><value>Gekocht:</value></data>
   <data name="Sold" xml:space="preserve"><value>Verkocht:</value></data>
   <data name="{0}, by you" xml:space="preserve"><value>{0}, door jou</value></data>
@@ -53,7 +46,6 @@
   <data name="Waiting for the first price. You can trade once it arrives." xml:space="preserve"><value>Wachten op de eerste prijs. Zodra die er is, kun je handelen.</value></data>
   <data name="The exchange is probably closed now. Shares and funds trade on weekdays during the day; crypto trades day and night." xml:space="preserve"><value>De beurs is nu waarschijnlijk dicht. Aandelen en fondsen kun je doordeweeks overdag verhandelen, crypto dag en nacht.</value></data>
   <data name="Worth now" xml:space="preserve"><value>Nu waard</value></data>
-  <data name="More details" xml:space="preserve"><value>Meer details</value></data>
   <data name="Units" xml:space="preserve"><value>Aantal stuks</value></data>
   <data name="Average price paid" xml:space="preserve"><value>Gemiddeld betaalde prijs</value></data>
   <data name="Sell all" xml:space="preserve"><value>Alles verkopen</value></data>
@@ -116,7 +108,6 @@
   <data name="The rule, on the first 70%" xml:space="preserve"><value>De regel, op de eerste 70%</value></data>
   <data name="Costs: 0.1% per order plus 0.05% slippage. The last row is flattering, because the version was chosen on that period." xml:space="preserve"><value>Kosten: 0,1% per order plus 0,05% prijsverschil bij de uitvoering. De laatste rij valt te gunstig uit, omdat de versie op die periode is gekozen.</value></data>
   <data name="Let a bot follow this rule for {0}" xml:space="preserve"><value>Laat een bot deze regel volgen voor {0}</value></data>
-  <data name="See it in your account" xml:space="preserve"><value>Bekijk hem in je rekening</value></data>
   <data name="There is too little price history for a meaningful test (less than about three years)." xml:space="preserve"><value>Er is te weinig koersgeschiedenis voor een zinvolle test (minder dan ongeveer drie jaar).</value></data>
   <data name="The price history couldn't be loaded. Try again later." xml:space="preserve"><value>De koersgeschiedenis kon niet worden geladen. Probeer het later opnieuw.</value></data>
   <data name="The bot is running for {0}." xml:space="preserve"><value>De bot draait voor {0}.</value></data>
@@ -130,7 +121,6 @@
   <data name="The details are in the app's log." xml:space="preserve"><value>De details staan in het logboek van de app.</value></data>
   <data name="Skip to content" xml:space="preserve"><value>Naar de inhoud</value></data>
   <data name="Main menu" xml:space="preserve"><value>Hoofdmenu</value></data>
-  <data name="My account" xml:space="preserve"><value>Mijn rekening</value></data>
   <data name="Real prices, pretend money" xml:space="preserve"><value>Echte prijzen, nepgeld</value></data>
   <data name="Language" xml:space="preserve"><value>Taal</value></data>
   <data name="Something went wrong. Reload the page to carry on." xml:space="preserve"><value>Er ging iets mis. Laad de pagina opnieuw om verder te gaan.</value></data>
@@ -252,4 +242,43 @@
   <data name="Companies" xml:space="preserve"><value>Bedrijven</value></data>
   <data name="Funds and gold" xml:space="preserve"><value>Fondsen en goud</value></data>
   <data name="Crypto" xml:space="preserve"><value>Crypto</value></data>
+  <data name="Since the start" xml:space="preserve"><value>Sinds het begin</value></data>
+  <data name="Value" xml:space="preserve"><value>Waarde</value></data>
+  <data name="you want to own. A fund spreads your money, so it usually moves less than a single company." xml:space="preserve"><value>dat je wilt hebben. Een fonds spreidt je geld en schommelt daardoor meestal minder dan één bedrijf.</value></data>
+  <data name="See what you can buy" xml:space="preserve"><value>Bekijk wat je kunt kopen</value></data>
+  <data name="What you own" xml:space="preserve"><value>Wat je hebt</value></data>
+  <data name="Buy something else" xml:space="preserve"><value>Iets anders kopen</value></data>
+  <data name="Paid" xml:space="preserve"><value>Betaald</value></data>
+  <data name="{0} of your account" xml:space="preserve"><value>{0} van je rekening</value></data>
+  <data name="Your bots" xml:space="preserve"><value>Je bots</value></data>
+  <data name="What they are doing" xml:space="preserve"><value>Wat ze doen</value></data>
+  <data name="No bots yet. A bot buys and sells for you by a fixed rule." xml:space="preserve"><value>Nog geen bots. Een bot koopt en verkoopt voor je volgens een vaste regel.</value></data>
+  <data name="No orders yet. Everything you or a bot buys or sells appears here." xml:space="preserve"><value>Nog geen orders. Alles wat jij of een bot koopt of verkoopt, verschijnt hier.</value></data>
+  <data name="Search by name" xml:space="preserve"><value>Zoek op naam</value></data>
+  <data name="Show" xml:space="preserve"><value>Tonen</value></data>
+  <data name="Everything" xml:space="preserve"><value>Alles</value></data>
+  <data name="Nothing found. Try another name, or show everything." xml:space="preserve"><value>Niets gevonden. Probeer een andere naam of toon alles.</value></data>
+  <data name="No bots yet" xml:space="preserve"><value>Nog geen bots</value></data>
+  <data name="A bot buys and sells by a fixed rule while this app is running. Pick something, then choose “Let a bot do it for me”." xml:space="preserve"><value>Een bot koopt en verkoopt volgens een vaste regel zolang deze app draait. Kies iets en kies dan ‘Laat een bot het doen’.</value></data>
+  <data name="Portfolio" xml:space="preserve"><value>Portefeuille</value></data>
+  <data name="Bots" xml:space="preserve"><value>Bots</value></data>
+  <data name="See what it is doing" xml:space="preserve"><value>Bekijk wat hij doet</value></data>
+  <data name="{0} units" xml:space="preserve"><value>{0} stuks</value></data>
+  <data name="{0} each" xml:space="preserve"><value>{0} per stuk</value></data>
+  <data name="The whole bar is your account. To spread your risk, you can put up to 25% of it into one thing." xml:space="preserve"><value>De hele balk is je rekening. Om je risico te spreiden kun je hooguit 25% ervan in één ding steken.</value></data>
+  <data name="Trade" xml:space="preserve"><value>Handelen</value></data>
+  <data name="Sell" xml:space="preserve"><value>Verkopen</value></data>
+  <data name="You sell everything you have of it, now worth {0}." xml:space="preserve"><value>Je verkoopt alles wat je ervan hebt, nu {0} waard.</value></data>
+  <data name="Rule: {0}" xml:space="preserve"><value>Regel: {0}</value></data>
+  <data name="All you can buy" xml:space="preserve"><value>Alles wat je kunt kopen</value></data>
+  <data name="Your portfolio" xml:space="preserve"><value>Je portefeuille</value></data>
+  <data name="Price over time" xml:space="preserve"><value>Prijs door de tijd</value></data>
+  <data name="Period" xml:space="preserve"><value>Periode</value></data>
+  <data name="Month" xml:space="preserve"><value>Maand</value></data>
+  <data name="Year" xml:space="preserve"><value>Jaar</value></data>
+  <data name="5 years" xml:space="preserve"><value>5 jaar</value></data>
+  <data name="You paid" xml:space="preserve"><value>Jij betaalde</value></data>
+  <data name="What you have of it" xml:space="preserve"><value>Wat je ervan hebt</value></data>
+  <data name="What the bot is doing" xml:space="preserve"><value>Wat de bot doet</value></data>
+  <data name="Your orders" xml:space="preserve"><value>Je orders</value></data>
 </root>

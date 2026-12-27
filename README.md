@@ -20,9 +20,13 @@ Run the tests with `dotnet test`.
 
 ## What's inside
 
-**My account** is your trading desk: prices, positions, recent orders and the value of your account over time. Trade by hand, or hand an instrument over to a bot. For each bot you can see the numbers it looks at, what it is waiting for, and a logbook of what it did and why.
+**Portfolio** shows what you have: the value of your account over time, and for each holding what it is worth now, what you paid and your profit. One bar shows how your money is spread. Click a holding for its own page, with the price over time, your orders, and everything to buy, sell or hand it to a bot.
 
-**Test a strategy** puts a strategy through its paces. It tries every variant on the first 70% of the price history, picks the best, then judges it on the remaining 30%, which played no part in the choice. The result sits next to plain buy and hold, which is often harder to beat than you'd think.
+**Buy** lists everything on offer, with a search box and a filter per kind. Trade by hand, or hand an instrument over to a bot.
+
+**Bots** shows, for each bot, the numbers it looks at, what it is waiting for, and a logbook of what it did and why.
+
+**Test** puts a strategy through its paces. It tries every variant on the first 70% of the price history, picks the best, then judges it on the remaining 30%, which played no part in the choice. The result sits next to plain buy and hold, which is often harder to beat than you'd think.
 
 The [results page](https://nsmeele.github.io/PaperTrader/) runs that same backtest for every instrument and strategy. GitHub Actions rebuilds it each week; to make one yourself, run:
 

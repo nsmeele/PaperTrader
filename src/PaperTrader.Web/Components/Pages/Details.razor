@@ -1,0 +1,166 @@
+@page "/market/{Symbol}"
+@inherits EnginePage
+@inject HistoryStore History
+@inject ILogger<Details> Log
+
+@if (_instrument is not { } instrument)
+{
+    <PageTitle>@L["Not found"]</PageTitle>
+    <section class="hero"><h1>@L["Not found"]</h1></section>
+    <p>@L["This page doesn't exist."] <a href="market">@L["See what you can buy"]</a></p>
+}
+else if (Engine.Snapshot is not { } s)
+{
+    <section class="hero"><h1>@instrument.Name</h1></section>
+    <p role="status">@L["Loading your account…"]</p>
+}
+else
+{
+    var i = s.Instruments.First(i => i.Instrument.Symbol == instrument.Symbol);
+    var fills = s.Fills.Where(f => f.Symbol == instrument.Symbol).ToList();
+    var events = s.BotEvents.Where(e => e.Symbol == instrument.Symbol).ToList();
+
+    <PageTitle>@instrument.Name · PaperTrader</PageTitle>
+    <section class="hero">
+        @if (i.Position is null)
+        {
+            <a class="back" href="market">@L["All you can buy"]</a>
+        }
+        else
+        {
+            <a class="back" href="">@L["Your portfolio"]</a>
+        }
+        <h1>@instrument.Name</h1>
+        <p class="lead">@L[instrument.About]</p>
+        <p class="price">
+            @if (i.Quote is { } q)
+            {
+                <strong>@Format.Price(q.Price)</strong>
+                @if (i.DayChange is { } today)
+                {
+                    <span class="@Format.Tone(today)">@L["{0} today", Format.PercentSigned((double)today)]</span>
+                }
+            }
+            else
+            {
+                @L["Loading…"]
+            }
+        </p>
+    </section>
+
+    <div class="detail">
+        <div>
+            <section>
+                <header class="heading">
+                    <h2>@L["Price over time"]</h2>
+                    <div class="chips" role="group" aria-label="@L["Period"]">
+                        <button aria-pressed="@Pressed(30)" @onclick="() => _days = 30">@L["Month"]</button>
+                        <button aria-pressed="@Pressed(365)" @onclick="() => _days = 365">@L["Year"]</button>
+                        <button aria-pressed="@Pressed(1826)" @onclick="() => _days = 1826">@L["5 years"]</button>
+                    </div>
+                </header>
+                @if (_failed)
+                {
+                    <p class="message bad">@L["The price history couldn't be loaded. Try again later."]</p>
+                }
+                else if (_candles is null)
+                {
+                    <div class="waiting" role="status"><p>@L["Loading…"]</p></div>
+                }
+                else if (Points(i.Quote) is { Count: > 1 } points)
+                {
+                    <LineChart Label="@L["Price over time"]" Prices Baseline="(double?)i.Position?.AveragePrice" BaselineLabel="@L["You paid"]"
+                               Series="@([new(L["Price"], points)])" />
+                }
+            </section>
+
+            @if (i.Position is { } p)
+            {
+                <section>
+                    <h2>@L["What you have of it"]</h2>
+                    <dl class="gains">
+                        <div><dt>@L["Worth now"]</dt><dd>@Format.Euro(i.Value)</dd></div>
+                        <div><dt>@L["Profit"]</dt><dd class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit) <span>(@Format.PercentSigned(i.ProfitShare))</span></dd></div>
+                        <div><dt>@L["Paid"]</dt><dd>@Format.Euro(i.Paid)</dd></div>
+                        <div><dt>@L["Units"]</dt><dd>@Format.Quantity(p.Quantity)</dd></div>
+                        <div><dt>@L["Average price paid"]</dt><dd>@Format.Price(p.AveragePrice)</dd></div>
+                    </dl>
+                </section>
+            }
+        </div>
+
+        <Trade @key="instrument.Symbol" Snapshot="s" View="i" />
+
+        <div class="more">
+            @if (i.Bot is not null)
+            {
+                <section>
+                    <h2>@L["What the bot is doing"]</h2>
+                    <BotCard View="i" BuyingPaused="s.BuyingPaused" />
+                </section>
+            }
+            @if (fills.Count > 0)
+            {
+                <section>
+                    <h2>@L["Your orders"]</h2>
+                    <OrderList Fills="fills" />
+                </section>
+            }
+            @if (events.Count > 0)
+            {
+                <section>
+                    <h2>@L["Bot logbook"]</h2>
+                    <BotLog Events="events" />
+                </section>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Symbol { get; set; } = "";
+
+    private readonly CancellationTokenSource _stop = new();
+    private Instrument? _instrument;
+    private IReadOnlyList<Candle>? _candles;
+    private bool _failed;
+    private int _days = 365;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var instrument = Instrument.All.FirstOrDefault(i => i.Symbol.Equals(Symbol, StringComparison.OrdinalIgnoreCase));
+        if (instrument == _instrument) return;
+        (_instrument, _candles, _failed) = (instrument, null, false);
+        if (instrument is null) return;
+        try
+        {
+            var candles = await History.GetAsync(instrument.Symbol, _stop.Token);
+            if (instrument == _instrument) _candles = candles;
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            Log.LogWarning(e, "No price history for {Symbol}", instrument.Symbol);
+            if (instrument == _instrument) _failed = true;
+        }
+    }
+
+    /// <summary>The closing prices in the chosen period, ending at the price now.</summary>
+    private List<(DateTime, double)> Points(Quote? quote)
+    {
+        if (_candles is not { Count: > 0 } candles) return [];
+        var from = candles[^1].Date.AddDays(-_days);
+        List<(DateTime, double)> points = [.. candles.Where(c => c.Date >= from).Select(c => (c.Date.ToDateTime(TimeOnly.MinValue), c.Close))];
+        if (quote is { } now && Format.Local(now.Time).Date is var today && today > points[^1].Item1) points.Add((today, (double)now.Price));
+        return points;
+    }
+
+    private string Pressed(int days) => _days == days ? "true" : "false";
+
+    public override void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+        base.Dispose();
+    }
+}
