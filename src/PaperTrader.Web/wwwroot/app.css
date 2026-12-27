@@ -2,8 +2,9 @@
 @font-face { font-family: "Gabarito"; src: url("fonts/gabarito.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 
 /*
- * Play money. A flat yellow field opens every page, everything you can press is ink, and each kind of investment has
- * the colour of its notes. Sizes are the base times a power of one ratio, so changing --ratio or --base rescales
+ * Play money. Two complementary colours carry the app: yellow and violet. By day a yellow field opens every page and
+ * what you press is violet; in the dark they trade places. Greys lean towards violet, so they belong to the pair. Each
+ * kind of investment has the colour of its notes. Sizes are the base times a power of one ratio, so changing --ratio or --base rescales
  * type, spacing and corners together. Written out by hand, because CSS can't calculate them: media query widths,
  * column shares (fr) and hairlines.
  */
@@ -48,37 +49,37 @@
     --quick: 160ms;
     --calm: calc(var(--quick) * pow(var(--ratio), 3));
 
-    /* The yellow field, and what is selected */
-    --hero: light-dark(#ffd23f, #332b0c);
-    --selected: light-dark(#fff0b8, #3a3212);
+    /* The opening field, and what is selected */
+    --hero: light-dark(#ffd23f, #2c1d69);
+    --selected: light-dark(#fff0b8, #3a3066);
 
     /* Primary: everything you can act on */
-    --primary: light-dark(#1c1a2b, #ffd23f);
-    --on-primary: light-dark(#ffffff, #1c1a2b);
-    --primary-strong: light-dark(#3d3a55, #ffe07a);
-    --primary-soft: light-dark(#eceaf1, #35324a);
+    --primary: light-dark(#3b2191, #ffd23f);
+    --on-primary: light-dark(#ffffff, #1e1640);
+    --primary-strong: light-dark(#5236b5, #ffe07a);
+    --primary-soft: light-dark(#ebe7fa, #3a3066);
 
-    /* Neutral */
-    --page: light-dark(#ffffff, #17161f);
-    --surface: light-dark(#ffffff, #211f2b);
-    --sunken: light-dark(#f3f2f6, #211f2b);
-    --ink: light-dark(#1c1a2b, #f1eff6);
-    --muted: light-dark(#5d5a6b, #aeaabd);
-    --rule: light-dark(#dfdde6, #38354a);
-    --field: light-dark(#85819a, #7f7b96);
-    --shade: 20 18 32;
+    /* Neutral: all in the violet hue, with little colour */
+    --page: light-dark(#ffffff, #151127);
+    --surface: light-dark(#ffffff, #1f1a38);
+    --sunken: light-dark(#f5f3fc, #1f1a38);
+    --ink: light-dark(#1e1640, #f2effc);
+    --muted: light-dark(#5c5578, #b0a8cc);
+    --rule: light-dark(#e0dbef, #372f58);
+    --field: light-dark(#857da6, #8278a8);
+    --shade: 21 17 39;
 
     /* Meaning: green and red only ever say profit and loss, or done and failed. */
     --up: light-dark(#0b7a3e, #4cc583);
     --down: light-dark(#c0262d, #ff8f8f);
     --good: light-dark(#dcf3e5, #173d2c);
     --bad: light-dark(#fde4e3, #47252a);
-    --notice: light-dark(#fff0b8, #3a3212);
+    --notice: light-dark(#fff0b8, #3d3413);
 
-    /* Kinds of investment, checked for colour blindness as a set */
-    --companies: light-dark(#2456c4, #4a7fe8);
-    --funds: light-dark(#e06aa8, #dd74ad);
-    --crypto: light-dark(#b35c00, #b86a00);
+    /* Kinds of investment. They differ in lightness as well as hue, so they stay apart with any colour blindness. */
+    --companies: light-dark(#1f6fe5, #3f78ea);
+    --funds: light-dark(#8f2470, #f5a8d2);
+    --crypto: light-dark(#dd6a00, #c96c10);
 
     /* Chart series, checked the same way */
     --s1: light-dark(#257de0, #338ced);
@@ -117,12 +118,13 @@ small { display: block; color: var(--muted); font-size: var(--text-s); font-weig
 .skip { position: absolute; left: var(--space-m); top: calc(-1 * var(--space-2xl)); z-index: 30; padding: var(--space-s) var(--space-m); border-radius: var(--round-m); background: var(--primary); color: var(--on-primary); }
 .skip:focus { top: var(--space-s); }
 
-/* The yellow field: header and page opening in one. The shadow carries the colour to both edges of the window. */
+/* The opening field: header and page opening in one. The shadow carries the colour to both edges of the window. */
 .bar, .hero {
-    --up: light-dark(#075c2e, #4cc583);
-    --down: light-dark(#a3121c, #ff8f8f);
-    --muted: light-dark(#4d4522, #cfc48f);
-    --rule: light-dark(#e0b323, #54481a);
+    --up: light-dark(#075c2e, #5fd696);
+    --down: light-dark(#a3121c, #ff9d9d);
+    --muted: light-dark(#4d4522, #c3b8ee);
+    --rule: light-dark(#e0b323, #4a3a92);
+    --area: light-dark(rgb(255 255 255 / .45), rgb(160 140 255 / .22));
     background: var(--hero);
     box-shadow: 0 0 0 100vmax var(--hero);
     clip-path: inset(0 -100vmax);
@@ -133,7 +135,8 @@ small { display: block; color: var(--muted); font-size: var(--text-s); font-weig
 .brand small { line-height: var(--leading-tight); }
 .bar nav { display: flex; gap: var(--space-2xs); }
 .bar nav a { display: flex; align-items: center; justify-content: center; min-height: var(--control); padding: 0 var(--space-m); border-radius: var(--round-m); text-decoration: none; }
-.bar nav a:hover { background: rgb(255 255 255 / .3); }
+.bar nav a:hover { background: light-dark(rgb(255 255 255 / .4), rgb(255 255 255 / .14)); }
+.bar nav a.active:hover { background: var(--primary-strong); }
 .bar nav a.active { background: var(--primary); color: var(--on-primary); }
 .bar .note { margin-left: auto; font-size: var(--text-s); }
 .languages { display: flex; margin-left: auto; }
@@ -293,7 +296,7 @@ tr .pick::after { content: ""; position: absolute; inset: 0; }
 .track .now { width: var(--space-m); height: var(--space-m); border: 3px solid var(--sunken); border-radius: 50%; background: var(--ink); }
 .track .goal { width: var(--space-2xs); height: 100%; border-radius: var(--round-s); background: var(--way); }
 .track .stop { height: 100%; border-left: 2px dashed var(--muted); }
-.bot { --way: light-dark(#c98f00, #ffd23f); }
+.bot { --way: light-dark(#b98300, #ffd23f); }
 .bot dl { display: flex; flex-wrap: wrap; gap: var(--space-s) var(--space-l); margin: var(--space-m) 0 var(--space-s); }
 .bot dt { color: var(--muted); font-size: var(--text-s); }
 .bot dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -325,9 +328,9 @@ tr .pick::after { content: ""; position: absolute; inset: 0; }
 .waiting::before { content: ""; width: var(--column); max-width: 100%; height: var(--space-2xs); border-radius: var(--round-s); background: linear-gradient(90deg, var(--primary-soft) 0 35%, var(--primary) 50%, var(--primary-soft) 65% 100%) 100% 0 / 300% 100%; animation: sweep 1.25s linear infinite; }
 @keyframes sweep { to { background-position: 0 0; } }
 
-/* Charts. A single line is the account itself and is drawn in ink. */
+/* Charts. A single line needs no telling apart and takes the main colour. */
 .chart { margin: 0; }
-.chart:not(:has(figcaption)) { --s1: var(--ink); }
+.chart:not(:has(figcaption)) { --s1: var(--primary); }
 .chart figcaption { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-m); margin-bottom: var(--space-s); font-size: var(--text-s); }
 .chart figcaption b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .key { display: inline-block; width: var(--space-m); height: 3px; margin-right: var(--space-xs); border-radius: 2px; vertical-align: middle; }
@@ -342,7 +345,7 @@ tr .pick::after { content: ""; position: absolute; inset: 0; }
 .plot svg { display: block; width: 100%; height: 100%; }
 .plot .grid { stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .plot .base { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
-.plot .area { fill: var(--s1); opacity: .13; }
+.plot .area { fill: var(--area, color-mix(in srgb, var(--s1) 13%, transparent)); }
 .plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .line.s1 { stroke: var(--s1); }
 .line.s2 { stroke: var(--s2); }
