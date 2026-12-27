@@ -72,12 +72,12 @@ public static class BotText
     /// <summary>The price at which the bot trades.</summary>
     public static string TriggerPrice(IStringLocalizer L, Trigger t, bool held) => (held, t.Days > 1, t.Above) switch
     {
-        (false, false, true) => L["Buys if a day closes at about {0} or higher.", Format.EuroRough((decimal)t.Price)],
-        (false, false, false) => L["Buys if a day closes at about {0} or lower.", Format.EuroRough((decimal)t.Price)],
-        (false, true, _) => L["Buys if the price stays at about {0} or higher for {1} days.", Format.EuroRough((decimal)t.Price), t.Days],
-        (true, false, true) => L["Sells if a day closes at about {0} or higher.", Format.EuroRough((decimal)t.Price)],
-        (true, false, false) => L["Sells if a day closes at about {0} or lower.", Format.EuroRough((decimal)t.Price)],
-        (true, true, _) => L["Sells if the price stays at about {0} or lower for {1} days.", Format.EuroRough((decimal)t.Price), t.Days],
+        (false, false, true) => L["Buys if a day closes at about {0} or higher.", Format.PriceRough((decimal)t.Price)],
+        (false, false, false) => L["Buys if a day closes at about {0} or lower.", Format.PriceRough((decimal)t.Price)],
+        (false, true, _) => L["Buys if the price stays at about {0} or higher for {1} days.", Format.PriceRough((decimal)t.Price), t.Days],
+        (true, false, true) => L["Sells if a day closes at about {0} or higher.", Format.PriceRough((decimal)t.Price)],
+        (true, false, false) => L["Sells if a day closes at about {0} or lower.", Format.PriceRough((decimal)t.Price)],
+        (true, true, _) => L["Sells if the price stays at about {0} or lower for {1} days.", Format.PriceRough((decimal)t.Price), t.Days],
     };
 
     /// <summary>How far the price still has to move; empty when it is already there.</summary>
@@ -113,5 +113,5 @@ public static class BotText
         _ => "",
     };
 
-    private static string Price(double value) => Format.Euro((decimal)value);
+    private static string Price(double value) => Format.Price((decimal)value);
 }

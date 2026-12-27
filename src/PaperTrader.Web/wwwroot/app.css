@@ -188,8 +188,9 @@ th { color: var(--muted); font-size: var(--text-s); font-weight: 600; text-align
 th, td { padding: var(--space-s); border-bottom: 1px solid var(--rule); vertical-align: top; }
 tbody tr:last-child > * { border-bottom: 0; }
 .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.market tbody tr { cursor: pointer; }
-.market tbody tr:hover { background: var(--sunken); }
+.market tbody tr:not(.group) { cursor: pointer; }
+.market .group th { padding-top: var(--space-l); color: var(--ink); font: 700 var(--text-m)/var(--leading-tight) var(--display); }
+.market tbody tr:not(.group):hover { background: var(--sunken); }
 .market tbody tr.chosen { background: var(--primary-soft); }
 .market tbody td:first-child { border-radius: var(--round-m) 0 0 var(--round-m); }
 .market tbody td:last-child { border-radius: 0 var(--round-m) var(--round-m) 0; }

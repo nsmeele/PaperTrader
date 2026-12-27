@@ -44,7 +44,7 @@
                             </div>
                         }
                         <dl>
-                            <div><dt class="is-now">@L["Price now"]</dt><dd>@Format.Euro(quote.Price)</dd></div>
+                            <div><dt class="is-now">@L["Price now"]</dt><dd>@Format.Price(quote.Price)</dd></div>
                             @if (i.Trigger is { } goal && BotText.ToGo(L, goal, quote.Price) is { Length: > 0 } toGo)
                             {
                                 <div><dt class="is-way">@L["Still to go"]</dt><dd>@toGo</dd></div>
@@ -57,7 +57,7 @@
                     }
                     @if (i.StopLossPrice is { } stop)
                     {
-                        <p class="is-stop">@L["To limit losses, it also sells if the price drops to {0}.", Format.Euro(stop)]</p>
+                        <p class="is-stop">@L["To limit losses, it also sells if the price drops to {0}.", Format.Price(stop)]</p>
                     }
                     @if (i.BotView is { } view)
                     {

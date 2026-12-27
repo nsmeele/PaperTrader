@@ -12,9 +12,14 @@
     <label class="field">
         <span>@L["What to buy"]</span>
         <select @bind="_symbol">
-            @foreach (var i in Instrument.All)
+            @foreach (var group in Instrument.All.GroupBy(i => i.Group))
             {
-                <option value="@i.Symbol">@i.Name</option>
+                <optgroup label="@L[group.Key]">
+                    @foreach (var i in group)
+                    {
+                        <option value="@i.Symbol">@i.Name</option>
+                    }
+                </optgroup>
             }
         </select>
     </label>

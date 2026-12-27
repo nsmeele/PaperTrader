@@ -51,7 +51,7 @@
   <data name="Close" xml:space="preserve"><value>Sluiten</value></data>
   <data name="{0} today" xml:space="preserve"><value>{0} vandaag</value></data>
   <data name="Waiting for the first price. You can trade once it arrives." xml:space="preserve"><value>Wachten op de eerste prijs. Zodra die er is, kun je handelen.</value></data>
-  <data name="The exchange is probably closed now. Shares and funds trade on weekdays during the day; Bitcoin and Ethereum trade day and night." xml:space="preserve"><value>De beurs is nu waarschijnlijk dicht. Aandelen en fondsen kun je doordeweeks overdag verhandelen, Bitcoin en Ethereum dag en nacht.</value></data>
+  <data name="The exchange is probably closed now. Shares and funds trade on weekdays during the day; crypto trades day and night." xml:space="preserve"><value>De beurs is nu waarschijnlijk dicht. Aandelen en fondsen kun je doordeweeks overdag verhandelen, crypto dag en nacht.</value></data>
   <data name="Worth now" xml:space="preserve"><value>Nu waard</value></data>
   <data name="More details" xml:space="preserve"><value>Meer details</value></data>
   <data name="Units" xml:space="preserve"><value>Aantal stuks</value></data>
@@ -236,4 +236,20 @@
   <data name="It buys when the price is more than {0}% below its average over {1} days." xml:space="preserve"><value>Hij koopt als de prijs meer dan {0}% onder het gemiddelde over {1} dagen ligt.</value></data>
   <data name="It sells when the number of rising days in a row reaches {0}." xml:space="preserve"><value>Hij verkoopt zodra het aantal dagen stijging op rij {0} is.</value></data>
   <data name="It buys when the number of falling days in a row reaches {0}." xml:space="preserve"><value>Hij koopt zodra het aantal dagen daling op rij {0} is.</value></data>
+  <data name="Supermarkets, such as Albert Heijn" xml:space="preserve"><value>Supermarkten, zoals Albert Heijn</value></data>
+  <data name="Brews beer" xml:space="preserve"><value>Brouwt bier</value></data>
+  <data name="Phone and internet provider" xml:space="preserve"><value>Aanbieder van telefoon en internet</value></data>
+  <data name="Makes equipment for hospitals" xml:space="preserve"><value>Maakt apparatuur voor ziekenhuizen</value></data>
+  <data name="Makes food and personal care products" xml:space="preserve"><value>Maakt eten en verzorgingsproducten</value></data>
+  <data name="The company behind Google and YouTube" xml:space="preserve"><value>Het bedrijf achter Google en YouTube</value></data>
+  <data name="Online shop that also rents out computing power" xml:space="preserve"><value>Webwinkel die ook rekenkracht verhuurt</value></data>
+  <data name="Makes the iPhone and Mac" xml:space="preserve"><value>Maakt de iPhone en Mac</value></data>
+  <data name="Makes Windows and Office" xml:space="preserve"><value>Maakt Windows en Office</value></data>
+  <data name="Makes software for businesses" xml:space="preserve"><value>Maakt software voor bedrijven</value></data>
+  <data name="Makes electric cars" xml:space="preserve"><value>Maakt elektrische auto's</value></data>
+  <data name="Fund that spreads your money over 500 large American companies" xml:space="preserve"><value>Fonds dat je geld spreidt over 500 grote Amerikaanse bedrijven</value></data>
+  <data name="Follows the price of gold" xml:space="preserve"><value>Volgt de prijs van goud</value></data>
+  <data name="Companies" xml:space="preserve"><value>Bedrijven</value></data>
+  <data name="Funds and gold" xml:space="preserve"><value>Fondsen en goud</value></data>
+  <data name="Crypto" xml:space="preserve"><value>Crypto</value></data>
 </root>

@@ -18,6 +18,9 @@ public static class Format
     public static string EuroShort(double v) => (v < 0 ? "−" : "") + Sign + Math.Abs(v).ToString("N0", Culture);
     /// <summary>For estimates: cents say nothing on a large amount.</summary>
     public static string EuroRough(decimal v) => Math.Abs(v) >= 1000 ? EuroShort((double)v) : Euro(v);
+    /// <summary>For the price of one unit: some coins cost less than a euro, and then cents are too coarse.</summary>
+    public static string Price(decimal v) => Math.Abs(v) is > 0 and < 1 ? Sign + v.ToString("N4", Culture) : Euro(v);
+    public static string PriceRough(decimal v) => Math.Abs(v) >= 1000 ? EuroRough(v) : Price(v);
     public static string Percent(double v) => (Math.Round(v, 3) < 0 ? "−" : "") + Math.Abs(v * 100).ToString("N1", Culture) + "%";
     public static string PercentSigned(double v) => (Math.Round(v, 3) > 0 ? "+" : "") + Percent(v);
     public static string Number(double v) => (v < 0 ? "−" : "") + Math.Abs(v).ToString("N2", Culture);

@@ -27,7 +27,7 @@ public partial class TranslationTests
             .Where(f => Path.GetExtension(f) is ".razor" or ".cs")
             .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(d => d is "obj" or "bin"))
             .SelectMany(f => Used().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
-            .Concat(Instrument.All.SelectMany(i => new[] { i.About, i.Venue.Name, i.Venue.Details }))
+            .Concat(Instrument.All.SelectMany(i => new[] { i.About, i.Group, i.Venue.Name, i.Venue.Details }))
             .Concat(StrategyCatalog.All.SelectMany(f => new[] { f.Name, f.Description }))
             .ToHashSet();
         var translations = XDocument.Load(Path.Combine(source, "PaperTrader.Web", $"Texts.{code}.resx")).Root!
@@ -47,6 +47,17 @@ public partial class TranslationTests
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(code);
         Assert.Equal(euro, Format.Euro(-1234.5m));
         Assert.Equal(percent, Format.PercentSigned(0.015));
+    }
+
+    [Theory]
+    [InlineData(0.11837, "€0.1184", "€0.1184")]
+    [InlineData(4.837, "€4.84", "€4.84")]
+    [InlineData(51862.7, "€51,862.70", "€51,863")]
+    public void Prices_below_a_euro_get_more_decimals(decimal price, string exact, string rough)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en");
+        Assert.Equal(exact, Format.Price(price));
+        Assert.Equal(rough, Format.PriceRough(price));
     }
 
     private static IEnumerable<string> Placeholders(string text) => Placeholder().Matches(text).Select(m => m.Value).Order();

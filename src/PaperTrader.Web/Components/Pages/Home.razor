@@ -83,54 +83,58 @@ else
                     <thead>
                         <tr><th>@L["Name"]</th><th class="n">@L["Price"]</th><th class="n wide">@L["Today"]</th><th class="n wide">@L["You own"]</th></tr>
                     </thead>
-                    <tbody>
-                        @foreach (var i in s.Instruments)
-                        {
-                            var symbol = i.Instrument.Symbol;
-                            <tr @key="symbol" class="@(symbol == _symbol ? "chosen" : "")" @onclick="() => Choose(symbol)">
-                                <td>
-                                    <button class="pick" @ref="_rows[symbol]" aria-current="@(symbol == _symbol ? "true" : null)">@i.Instrument.Name</button>
-                                    <small>@L[i.Instrument.About]</small>
-                                    <small>@L[i.Instrument.Venue.Name]</small>
-                                    @if (i.Position is not null || i.Bot is not null)
-                                    {
-                                        <small class="narrow">@(i.Position is null ? "" : L["{0} owned.", Format.Euro(i.Value)]) @(i.Bot is null ? "" : L["Bot on"])</small>
-                                    }
-                                </td>
-                                <td class="n">
-                                    @if (i.Quote is { } q)
-                                    {
-                                        @Format.Euro(q.Price)
-                                        @if (i.DayChange is { } today)
+                    @foreach (var group in s.Instruments.GroupBy(i => i.Instrument.Group))
+                    {
+                        <tbody @key="group.Key">
+                            <tr class="group"><th colspan="4" scope="rowgroup">@L[group.Key]</th></tr>
+                            @foreach (var i in group)
+                            {
+                                var symbol = i.Instrument.Symbol;
+                                <tr @key="symbol" class="@(symbol == _symbol ? "chosen" : "")" @onclick="() => Choose(symbol)">
+                                    <td>
+                                        <button class="pick" @ref="_rows[symbol]" aria-current="@(symbol == _symbol ? "true" : null)">@i.Instrument.Name</button>
+                                        <small>@L[i.Instrument.About]</small>
+                                        <small>@L[i.Instrument.Venue.Name]</small>
+                                        @if (i.Position is not null || i.Bot is not null)
                                         {
-                                            <small class="narrow @Format.Tone(today)">@L["{0} today", Format.PercentSigned((double)today)]</small>
+                                            <small class="narrow">@(i.Position is null ? "" : L["{0} owned.", Format.Euro(i.Value)]) @(i.Bot is null ? "" : L["Bot on"])</small>
                                         }
-                                        <small>@(i.CanTrade ? "" : L["Closed now"])</small>
-                                    }
-                                    else
-                                    {
-                                        <span class="muted">@L["Loading…"]</span>
-                                    }
-                                </td>
-                                <td class="n wide @Format.Tone(i.DayChange ?? 0)">@(i.DayChange is { } d ? Format.PercentSigned((double)d) : "–")</td>
-                                <td class="n wide">
-                                    @if (i.Position is not null)
-                                    {
-                                        @Format.Euro(i.Value)
-                                        <small class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit)</small>
-                                    }
-                                    else
-                                    {
-                                        <span class="muted">–</span>
-                                    }
-                                    @if (i.Bot is not null)
-                                    {
-                                        <small>@L["Bot on"]</small>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
+                                    </td>
+                                    <td class="n">
+                                        @if (i.Quote is { } q)
+                                        {
+                                            @Format.Price(q.Price)
+                                            @if (i.DayChange is { } today)
+                                            {
+                                                <small class="narrow @Format.Tone(today)">@L["{0} today", Format.PercentSigned((double)today)]</small>
+                                            }
+                                            <small>@(i.CanTrade ? "" : L["Closed now"])</small>
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">@L["Loading…"]</span>
+                                        }
+                                    </td>
+                                    <td class="n wide @Format.Tone(i.DayChange ?? 0)">@(i.DayChange is { } d ? Format.PercentSigned((double)d) : "–")</td>
+                                    <td class="n wide">
+                                        @if (i.Position is not null)
+                                        {
+                                            @Format.Euro(i.Value)
+                                            <small class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit)</small>
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">–</span>
+                                        }
+                                        @if (i.Bot is not null)
+                                        {
+                                            <small>@L["Bot on"]</small>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    }
                 </table>
             </section>
 
@@ -171,7 +175,7 @@ else
                                             <td>@Format.Moment(f.Time)</td>
                                             <td><strong>@(f.Side == Side.Buy ? L["Bought"] : L["Sold"])</strong> @Instrument.Get(f.Symbol).Name</td>
                                             <td class="n">@Format.Quantity(f.Quantity)</td>
-                                            <td class="n">@Format.Euro(f.Price)</td>
+                                            <td class="n">@Format.Price(f.Price)</td>
                                             <td class="n">@Format.Euro(f.Fee)</td>
                                             <td class="n @Format.Tone(f.RealizedProfit)">@(f.Side == Side.Buy ? "–" : Format.EuroSigned(f.RealizedProfit))</td>
                                             <td>@PlacedBy(f.Reason)</td>
@@ -193,7 +197,7 @@ else
                     <p class="about">@L[chosen.Instrument.Venue.Details]</p>
                     @if (chosen.Quote is { } quote)
                     {
-                        <span>@Format.Euro(quote.Price) <span class="@Format.Tone(chosen.DayChange ?? 0)">@(chosen.DayChange is { } change ? L["{0} today", Format.PercentSigned((double)change)] : "")</span></span>
+                        <span>@Format.Price(quote.Price) <span class="@Format.Tone(chosen.DayChange ?? 0)">@(chosen.DayChange is { } change ? L["{0} today", Format.PercentSigned((double)change)] : "")</span></span>
                     }
                 </div>
                 <button class="close" @onclick="Close">@L["Close"]</button>
@@ -208,7 +212,7 @@ else
 
             @if (!chosen.CanTrade)
             {
-                <p class="message">@(chosen.Quote is null ? L["Waiting for the first price. You can trade once it arrives."] : L["The exchange is probably closed now. Shares and funds trade on weekdays during the day; Bitcoin and Ethereum trade day and night."])</p>
+                <p class="message">@(chosen.Quote is null ? L["Waiting for the first price. You can trade once it arrives."] : L["The exchange is probably closed now. Shares and funds trade on weekdays during the day; crypto trades day and night."])</p>
             }
 
             @if (chosen.Position is { } p)
@@ -223,7 +227,7 @@ else
                         <summary>@L["More details"]</summary>
                         <dl class="facts">
                             <dt>@L["Units"]</dt><dd>@Format.Quantity(p.Quantity)</dd>
-                            <dt>@L["Average price paid"]</dt><dd>@Format.Euro(p.AveragePrice)</dd>
+                            <dt>@L["Average price paid"]</dt><dd>@Format.Price(p.AveragePrice)</dd>
                         </dl>
                     </details>
                     <button disabled="@(!chosen.CanTrade || _busy)" @onclick="Sell">@L["Sell all"]</button>
