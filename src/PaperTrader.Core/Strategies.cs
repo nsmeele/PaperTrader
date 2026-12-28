@@ -22,6 +22,9 @@ public interface IStrategy
 
     bool WantsLong(ReadOnlySpan<double> closes, bool isLong);
 
+    /// <summary>The strategy that decides after these closes: itself, unless it picks another one each day.</summary>
+    IStrategy Choose(ReadOnlySpan<double> closes) => this;
+
     /// <summary>The numbers behind the signal, to explain it. Needs as many closes as the signal itself.</summary>
     Reading Read(ReadOnlySpan<double> closes, bool isLong) => default;
 }
@@ -158,6 +161,58 @@ public sealed record HourlyDip(int Hours, int Percent) : IStrategy
     }
 }
 
+/// <summary>Never buys, and sells what is held.</summary>
+public sealed record StayOut : IStrategy
+{
+    public string Name => "Stay out";
+    public int Warmup => 0;
+    public bool WantsLong(ReadOnlySpan<double> closes, bool isLong) => false;
+}
+
+/// <summary>
+/// Follows, each day anew, the daily strategy that would have earned most over the last Days days.
+/// Stays out when none of them made a profit after costs.
+/// </summary>
+public sealed record BestRule(int Days) : IStrategy
+{
+    private static readonly StayOut None = new();
+    private static readonly CostModel Costs = new();
+
+    public string Name => $"Best rule {Days}";
+    public int Warmup => StrategyCatalog.Pickable.Max(s => s.Warmup) + Days;
+
+    public IStrategy Choose(ReadOnlySpan<double> closes)
+    {
+        IStrategy best = None;
+        var most = 1d;
+        foreach (var strategy in StrategyCatalog.Pickable)
+        {
+            var growth = Growth(strategy, closes);
+            if (growth > most) (best, most) = (strategy, growth);
+        }
+        return best;
+    }
+
+    public bool WantsLong(ReadOnlySpan<double> closes, bool isLong) => Choose(closes).WantsLong(closes, isLong);
+
+    public Reading Read(ReadOnlySpan<double> closes, bool isLong) => Choose(closes).Read(closes, isLong);
+
+    /// <summary>What one euro became over the last Days days. Trades at the close that gave the signal, as opens are unknown here.</summary>
+    private double Growth(IStrategy strategy, ReadOnlySpan<double> closes)
+    {
+        var growth = 1d;
+        var isLong = false;
+        for (var i = closes.Length - Days; i < closes.Length; i++)
+        {
+            var wantsLong = strategy.WantsLong(closes[..i], isLong);
+            if (wantsLong != isLong) growth *= 1 - Costs.Fee - Costs.Slippage;
+            isLong = wantsLong;
+            if (isLong) growth *= closes[i] / closes[i - 1];
+        }
+        return growth;
+    }
+}
+
 public static class Indicators
 {
     /// <summary>Number of days up to the last one that all closed higher, or all lower, than the day before.</summary>
@@ -264,10 +319,16 @@ public static class StrategyCatalog
             [.. from hours in new[] { 12, 24, 48 }
                 from percent in new[] { 1, 2, 3 }
                 select new HourlyDip(hours, percent)]),
+        new("best", "Best rule of the day", "Checks every day which of the daily rules would have earned most lately, and follows that one. Buys nothing if none of them made a profit.",
+            new BestRule(120),
+            [.. new[] { 60, 120, 250 }.Select(days => new BestRule(days))]),
     ];
 
     /// <summary>The families that decide once a day, and can be compared over the same ten years.</summary>
     public static readonly IReadOnlyList<StrategyFamily> Daily = [.. All.Where(f => !f.Hourly)];
+
+    /// <summary>What <see cref="BestRule"/> picks from.</summary>
+    public static readonly IReadOnlyList<IStrategy> Pickable = [.. Daily.Select(f => f.Default).Where(s => s is not BestRule)];
 
     public static StrategyFamily Get(string id) => All.First(f => f.Id == id);
 

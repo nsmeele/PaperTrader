@@ -7,6 +7,14 @@ namespace PaperTrader.Web.Components;
 /// <summary>Puts what a bot sees and does into plain words.</summary>
 public static class BotText
 {
+    private static readonly string StayOut = new StayOut().Name;
+
+    /// <summary>The rule a bot that picks one each day follows now; empty for other bots.</summary>
+    public static string Choice(IStringLocalizer L, string bot, string chosen) =>
+        chosen == bot ? ""
+        : chosen == StayOut ? L["Today's rule: none. No rule made a profit lately, so it stays out."]
+        : L["Today's rule: {0}", Label(L, chosen)];
+
     /// <summary>The plain family name; a variant picked by a backtest keeps its settings, to tell it apart.</summary>
     public static string Label(IStringLocalizer L, string strategy) => StrategyCatalog.FamilyOf(strategy) switch
     {
@@ -70,6 +78,7 @@ public static class BotText
         HourlyDip h => L["It buys when the price is more than {0}% below its average over {1} hours.", h.Percent, h.Hours],
         Streak s when held => L["It sells when the number of rising days in a row reaches {0}.", s.Rises],
         Streak s => L["It buys when the number of falling days in a row reaches {0}.", s.Falls],
+        BestRule b => L["Every day it follows the rule that would have earned most over the last {0} days.", b.Days],
         _ => "",
     };
 
@@ -109,6 +118,8 @@ public static class BotText
         BotEventKind.TakeProfit => L["Sold for {0} to lock in profit: the price was up 8% or more.", Format.Euro(e.Amount)],
         BotEventKind.TrailingStop => L["Sold for {0}: the price had fallen 5% or more from its highest point.", Format.Euro(e.Amount)],
         BotEventKind.Changed => L["You changed the settings."],
+        BotEventKind.Chose when e.Strategy == StayOut => L["None of the rules made a profit lately, so it stays out for now."],
+        BotEventKind.Chose => L["Now follows the rule that did best lately: {0}.", Label(L, e.Strategy)],
         BotEventKind.SoldByUser => L["You sold the position yourself. The bot now waits for a new moment to buy."],
         _ => "",
     };

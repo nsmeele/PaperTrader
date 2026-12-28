@@ -60,6 +60,29 @@ public class IndicatorTests
     }
 
     [Fact]
+    public void Best_rule_follows_the_rule_that_earned_most_lately()
+    {
+        var best = new BestRule(60);
+        double[] rising = [.. Enumerable.Range(0, 300).Select(i => 100 * Math.Pow(1.01, i))];
+        Assert.IsType<MovingAverageCross>(best.Choose(rising)); // the first of the rules that held on all the way
+        Assert.True(best.WantsLong(rising, false));
+
+        // Sharp falls that recover at once: only buying after a few falling days pays.
+        double[] pattern = [100, 97, 94, 91, 96];
+        double[] waves = [.. Enumerable.Range(0, 300).Select(i => pattern[i % 5])];
+        Assert.IsType<Streak>(best.Choose(waves));
+    }
+
+    [Fact]
+    public void Best_rule_stays_out_when_no_rule_made_a_profit()
+    {
+        double[] falling = [.. Enumerable.Range(0, 300).Select(i => 100 * Math.Pow(0.99, i))];
+        var best = new BestRule(60);
+        Assert.IsType<StayOut>(best.Choose(falling));
+        Assert.False(best.WantsLong(falling, true));
+    }
+
+    [Fact]
     public void Every_variant_has_its_own_name() // bots are stored by name
     {
         var names = StrategyCatalog.All.SelectMany(f => f.Variants.Append(f.Default).Distinct()).Select(s => s.Name).ToList();

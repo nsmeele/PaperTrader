@@ -305,4 +305,12 @@
   <data name="Selling in between is an estimate: the test only knows the highest and lowest price of each day or hour, not which came first." xml:space="preserve"><value>Tussentijds verkopen is een schatting: de test kent alleen de hoogste en laagste prijs van elke dag of elk uur, niet welke het eerst kwam.</value></data>
   <data name="Day trading" xml:space="preserve"><value>Daghandel</value></data>
   <data name="Looks every hour. Buys after a small dip and sells once the price is back at its recent average." xml:space="preserve"><value>Kijkt elk uur. Koopt na een kleine daling en verkoopt zodra de prijs terug is op het gemiddelde van de laatste tijd.</value></data>
+  <data name="Best rule of the day" xml:space="preserve"><value>Beste regel van de dag</value></data>
+  <data name="Checks every day which of the daily rules would have earned most lately, and follows that one. Buys nothing if none of them made a profit." xml:space="preserve"><value>Kijkt elke dag welke van de dagelijkse regels de laatste tijd het meest had opgeleverd, en volgt die. Koopt niets als geen enkele regel winst maakte.</value></data>
+  <data name="Today's rule: {0}" xml:space="preserve"><value>Regel van vandaag: {0}</value></data>
+  <data name="Today's rule: none. No rule made a profit lately, so it stays out." xml:space="preserve"><value>Regel van vandaag: geen. Geen enkele regel maakte de laatste tijd winst, dus hij koopt niets.</value></data>
+  <data name="None of the rules made a profit lately, so it stays out for now." xml:space="preserve"><value>Geen enkele regel maakte de laatste tijd winst, dus hij koopt voorlopig niets.</value></data>
+  <data name="Now follows the rule that did best lately: {0}." xml:space="preserve"><value>Volgt nu de regel die het de laatste tijd het best deed: {0}.</value></data>
+  <data name="Every day it follows the rule that would have earned most over the last {0} days." xml:space="preserve"><value>Hij volgt elke dag de regel die over de laatste {0} dagen het meest had opgeleverd.</value></data>
+  <data name="If another rule takes over, the amounts here change too." xml:space="preserve"><value>Neemt een andere regel het over, dan veranderen ook de bedragen hier.</value></data>
 </root>

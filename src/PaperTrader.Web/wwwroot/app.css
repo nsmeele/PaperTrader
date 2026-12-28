@@ -89,6 +89,7 @@
     --s5: light-dark(#eda100, #c98500);
     --s6: light-dark(#e87ba4, #d55181);
     --s7: light-dark(#008300, #008300);
+    --s8: light-dark(#e34948, #e66767);
 
     --display: "Gabarito", system-ui, sans-serif;
     --body: "Hanken Grotesk", system-ui, sans-serif;
@@ -341,6 +342,7 @@ tr .pick::after { content: ""; position: absolute; inset: 0; }
 .key.s5 { background: var(--s5); }
 .key.s6 { background: var(--s6); }
 .key.s7 { background: var(--s7); }
+.key.s8 { background: var(--s8); }
 .plot { position: relative; height: var(--plot); margin-left: var(--space-2xl); border-radius: var(--round-s); touch-action: pan-y; }
 .plot svg { display: block; width: 100%; height: 100%; }
 .plot .grid { stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -354,6 +356,7 @@ tr .pick::after { content: ""; position: absolute; inset: 0; }
 .line.s5 { stroke: var(--s5); }
 .line.s6 { stroke: var(--s6); }
 .line.s7 { stroke: var(--s7); }
+.line.s8 { stroke: var(--s8); }
 .ytick, .baselabel, .xaxis { color: var(--muted); font-size: var(--text-s); }
 .ytick { position: absolute; right: 100%; margin-right: var(--space-xs); transform: translateY(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .baselabel { position: absolute; right: 0; pointer-events: none; }

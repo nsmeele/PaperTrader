@@ -26,8 +26,9 @@ public class ReportTests
             return new Candle(new DateOnly(2020, 1, 1).AddDays(i), price, price, price, price);
         })];
         await using var services = new ServiceCollection().AddLogging().AddLocalization().AddScoped<IJSRuntime, NoJs>().BuildServiceProvider();
+        var results = ReportGenerator.Analyse(Instrument.All[0], candles).Results;
         var html = await ReportGenerator.RenderAsync(services,
-            [.. Instrument.All.Select(i => ReportGenerator.Analyse(i, candles))], new DateOnly(2026, 1, 2));
+            [.. Instrument.All.Select(i => new InstrumentReport(i, results))], new DateOnly(2026, 1, 2));
 
         Assert.StartsWith("<!DOCTYPE html>", html);
         Assert.EndsWith("</html>", html.TrimEnd());

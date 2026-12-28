@@ -254,6 +254,41 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Best_rule_logs_each_switch_once_and_trades_by_the_chosen_rule()
+    {
+        void Days(double change)
+        {
+            var last = DateOnly.FromDateTime(_clock.Now.UtcDateTime).AddDays(-1);
+            _engine.OnHistory(Btc, [.. Enumerable.Range(0, 400).Select(i =>
+            {
+                var p = 100 * Math.Pow(1 + change, i);
+                return new Candle(last.AddDays(i - 399), p, p, p, p);
+            })]);
+        }
+
+        await _engine.SetBotAsync(Btc, "Best rule 120");
+        Days(0.01);
+        Price(100);
+        Price(101);
+        Days(0.01);
+        var s = await Settled();
+        Assert.NotNull(View(s).Position);
+        Assert.Equal("Best rule 120", View(s).Bot);
+        Assert.Equal("Moving averages 50/200", View(s).BotView!.Strategy.Name);
+        Assert.Equal("Moving averages 50/200", s.BotEvents.Single(e => e.Kind == BotEventKind.Chose).Strategy);
+
+        await Restart();
+        Days(0.01);
+        Price(101);
+        Assert.Single((await Settled()).BotEvents, e => e.Kind == BotEventKind.Chose);
+
+        Days(-0.01);
+        s = await Settled();
+        Assert.Null(View(s).Position);
+        Assert.Equal(new StayOut().Name, s.BotEvents.First(e => e.Kind == BotEventKind.Chose).Strategy);
+    }
+
+    [Fact]
     public async Task Databases_from_before_the_extra_exits_still_work()
     {
         await _engine.SetBotAsync(Btc, Trend);

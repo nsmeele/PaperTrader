@@ -59,7 +59,7 @@ public sealed record BotState(string Strategy, bool Blocked, BotExits Exits = de
 public readonly record struct BotExits(bool TakeProfit, bool TrailingStop);
 
 /// <summary>Stored as a number, so only add new ones at the end.</summary>
-public enum BotEventKind { Started, Stopped, Waiting, Holding, Blocked, Paused, NoCash, Bought, Sold, StopLoss, SoldByUser, TakeProfit, TrailingStop, Changed }
+public enum BotEventKind { Started, Stopped, Waiting, Holding, Blocked, Paused, NoCash, Bought, Sold, StopLoss, SoldByUser, TakeProfit, TrailingStop, Changed, Chose }
 
 /// <summary>One line in the bot logbook.</summary>
 /// <param name="Day">Last completed day the bot had seen; null if it had no usable price history.</param>

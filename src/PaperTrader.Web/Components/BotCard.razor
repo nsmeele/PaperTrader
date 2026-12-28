@@ -12,6 +12,10 @@
         <h2><i class="dot @Kinds.Css(i.Instrument.Group)"></i><a class="pick" href="market/@i.Instrument.Symbol">@i.Instrument.Name</a></h2>
     }
     <p class="muted">@L["Rule: {0}", BotText.Label(L, i.Bot!)]</p>
+    @if (i.BotView is { } now && BotText.Choice(L, i.Bot!, now.Strategy.Name) is { Length: > 0 } choice)
+    {
+        <p>@choice</p>
+    }
     @if (i.Trigger is { } trigger)
     {
         <p class="status">@BotText.Status(L, i.BotStatus)</p>
@@ -74,8 +78,12 @@
     {
         <details>
             <summary>@L["How this bot decides"]</summary>
-            <p>@BotText.Rule(L, i.Bot!, view.Reading, held)</p>
-            <p>@BotText.Facts(L, i.Bot!, view.Reading, held)</p>
+            @if (view.Strategy.Name != i.Bot)
+            {
+                <p>@BotText.Rule(L, i.Bot!, view.Reading, held) @L["If another rule takes over, the amounts here change too."]</p>
+            }
+            <p>@BotText.Rule(L, view.Strategy.Name, view.Reading, held)</p>
+            <p>@BotText.Facts(L, view.Strategy.Name, view.Reading, held)</p>
             <p class="muted">@(hourly
                 ? L["Based on hourly prices. The bot decides again after each new hour, so the amounts can change."]
                 : L["Based on daily prices up to {0}. The bot looks again after each new day, so the amounts can change.", Format.Date(view.Day)])</p>

@@ -5,7 +5,8 @@ using PaperTrader.Web.Market;
 namespace PaperTrader.Web.Trading;
 
 /// <summary>What a bot sees: the numbers behind its signal and the last completed day they cover.</summary>
-public sealed record BotView(Reading Reading, DateOnly Day);
+/// <param name="Strategy">The strategy that decides now. Differs from the bot's own when that picks another one each day.</param>
+public sealed record BotView(IStrategy Strategy, Reading Reading, DateOnly Day);
 
 public enum BotStatus { NoHistory, Invested, Blocked, WantsToBuy, WantsToSell, Waiting }
 
@@ -70,6 +71,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     private readonly Dictionary<string, (double[] Closes, DateOnly Last)> _history = [];
     private readonly Dictionary<string, (double[] Closes, DateOnly Last, DateTimeOffset Hour)> _hours = [];
     private readonly Dictionary<string, DateTimeOffset> _checked = [];
+    private readonly Dictionary<string, (string Strategy, double[] Closes, IStrategy Choice)> _choices = [];
 
     /// <summary>Crypto never closes, so a longer gap means the hourly prices no longer arrive.</summary>
     private static readonly TimeSpan MaxCryptoHourAge = TimeSpan.FromHours(4);
@@ -255,6 +257,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         }
 
         if (Look(symbol, bot, held) is not { } look) return;
+        LogChoice(symbol, bot, look.View.Strategy);
 
         if (!look.WantsLong)
         {
@@ -324,6 +327,17 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         Remember(check);
     }
 
+    /// <summary>Logs which rule a bot that picks one each day follows, whenever that changes.</summary>
+    private void LogChoice(string symbol, BotState bot, IStrategy choice)
+    {
+        if (choice.Name == bot.Strategy) return;
+        var last = _botEvents.Find(e => e.Symbol == symbol && e.Kind is BotEventKind.Chose or BotEventKind.Started);
+        if (last is { Kind: BotEventKind.Chose } && last.Strategy == choice.Name) return;
+        var chose = NewEvent(symbol, choice.Name, BotEventKind.Chose);
+        store.Save(State(), botEvent: chose);
+        Remember(chose);
+    }
+
     private BotEvent NewEvent(string symbol, string strategy, BotEventKind kind) =>
         new(clock.GetUtcNow(), symbol, strategy, kind, null, default, 0);
 
@@ -331,7 +345,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     private BotEvent Event(string symbol, BotState bot, BotEventKind kind, bool held, Fill? fill = null)
     {
         var view = Look(symbol, bot, held)?.View;
-        return NewEvent(symbol, bot.Strategy, kind) with
+        return NewEvent(symbol, view?.Strategy.Name ?? bot.Strategy, kind) with
         {
             Day = view?.Day, Reading = view?.Reading ?? default, Amount = fill?.Amount ?? 0,
         };
@@ -355,7 +369,17 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         if (history.Closes.Length < Math.Max(strategy.Warmup, 1)) return null;
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         if (today.DayNumber - history.Last.DayNumber > Instrument.Get(symbol).MaxHistoryAgeDays) return null;
-        return (strategy.WantsLong(history.Closes, held), new BotView(strategy.Read(history.Closes, held), history.Last));
+        var choice = Choice(symbol, strategy, history.Closes);
+        return (choice.WantsLong(history.Closes, held), new BotView(choice, choice.Read(history.Closes, held), history.Last));
+    }
+
+    /// <summary>Remembered until the prices are refreshed: picking a rule is too much work to repeat at every price.</summary>
+    private IStrategy Choice(string symbol, IStrategy strategy, double[] closes)
+    {
+        if (_choices.TryGetValue(symbol, out var known) && known.Strategy == strategy.Name && known.Closes == closes) return known.Choice;
+        var choice = strategy.Choose(closes);
+        _choices[symbol] = (strategy.Name, closes, choice);
+        return choice;
     }
 
     /// <summary>The closes a strategy decides on: days or hours.</summary>
@@ -448,7 +472,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
             bot?.Strategy, bot is null ? null : Status(bot, look?.WantsLong, held),
             look?.View,
             bot is null ? null : _portfolio.StopLossPrice(instrument.Symbol),
-            bot is null || look is null ? null : FindTrigger(instrument.Symbol, bot, held))
+            bot is null || look is null ? null : FindTrigger(instrument.Symbol, bot, look.Value.View.Strategy, held))
         {
             Exits = bot?.Exits ?? default,
             TrailingStopPrice = held && bot is { Exits.TrailingStop: true, Peak: { } peak } ? _portfolio.TrailingStopPrice(peak) : null,
@@ -458,8 +482,8 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     }
 
     /// <summary>Null when the bot is about to trade anyway, or first has to wait for its signal to drop.</summary>
-    private Trigger? FindTrigger(string symbol, BotState bot, bool held) =>
-        !bot.Blocked && StrategyCatalog.Find(bot.Strategy) is { } strategy && HistoryFor(symbol, strategy) is { } history
+    private Trigger? FindTrigger(string symbol, BotState bot, IStrategy strategy, bool held) =>
+        !bot.Blocked && HistoryFor(symbol, strategy) is { } history
             ? Trigger.Find(strategy, history.Closes, held)
             : null;
 

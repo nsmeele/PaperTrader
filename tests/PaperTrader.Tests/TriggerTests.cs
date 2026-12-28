@@ -4,7 +4,7 @@ namespace PaperTrader.Tests;
 
 public class TriggerTests
 {
-    public static TheoryData<string> Strategies => [.. StrategyCatalog.All.Select(f => f.Default.Name)];
+    public static TheoryData<string> Strategies => [.. StrategyCatalog.All.Where(f => f.Default is not BestRule).Select(f => f.Default.Name)];
 
     /// <summary>The price shown must really make the strategy act, and a slightly less extreme one must not.</summary>
     [Theory, MemberData(nameof(Strategies))]

@@ -56,7 +56,8 @@ public sealed class BotTextTests : IDisposable
     public void Every_strategy_is_explained_both_before_and_after_buying() =>
         Assert.All(StrategyCatalog.All, f => Assert.All(new[] { false, true }, held =>
         {
-            Assert.NotEqual("", BotText.Facts(_texts, f.Default.Name, new Reading(1, 2), held));
+            // The best rule shows the numbers of the rule it picked.
+            if (f.Default is not BestRule) Assert.NotEqual("", BotText.Facts(_texts, f.Default.Name, new Reading(1, 2), held));
             Assert.NotEqual("", BotText.Rule(_texts, f.Default.Name, new Reading(1, 2), held));
         }));
 

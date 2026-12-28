@@ -45,6 +45,7 @@ To add a language, put it in `Languages.All` in `Web/Texts.cs` and copy `Texts.n
 ## How the bots behave
 
 - They decide on completed days only, then trade at the next fresh price. The backtest works the same way, at the next day's opening price. **Day trading** is the exception: it decides on completed hours.
+- **Best rule of the day** picks its rule anew after every completed day: the daily rule that would have earned most over the last 120 days, costs included. If none made a profit, it buys nothing and sells what it holds. The logbook shows each switch.
 - They put no more than 25% of the account into a single instrument. The same cap applies when you buy by hand.
 - They sell once a position is down 10%, and won't buy back in until the buy signal has gone away and returned. Selling a bot's position yourself has the same effect.
 - Two extra reasons to sell can be switched on per bot: at 8% profit, and at a 5% fall from the highest price while holding. Like the stop-loss, they are checked at every new price and block buying back in until the signal has reset.
