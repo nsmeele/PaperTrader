@@ -16,4 +16,5 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
-      - run: dotnet test --configuration Release
+      - run: dotnet build --configuration Release -warnaserror
+      - run: dotnet test --configuration Release --no-build

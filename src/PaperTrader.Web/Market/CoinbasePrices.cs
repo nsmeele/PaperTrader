@@ -12,6 +12,8 @@ public sealed class CoinbasePrices(TimeProvider clock) : IPriceProvider
     // The heartbeat channel sends every second, so silence means a dead connection.
     private static readonly TimeSpan Silence = TimeSpan.FromSeconds(30);
 
+    private static readonly string[] Channels = ["ticker", "heartbeat"];
+
     public PriceSource Source => PriceSource.Coinbase;
 
     public async IAsyncEnumerable<PriceUpdate> StreamAsync(IReadOnlyList<Instrument> instruments, [EnumeratorCancellation] CancellationToken ct)
@@ -24,7 +26,7 @@ public sealed class CoinbasePrices(TimeProvider clock) : IPriceProvider
         // Coinbase uses the same symbols as this app.
         var ids = instruments.Select(i => i.Symbol).ToArray();
         await socket.SendAsync(
-            JsonSerializer.SerializeToUtf8Bytes(new { type = "subscribe", product_ids = ids, channels = new[] { "ticker", "heartbeat" } }),
+            JsonSerializer.SerializeToUtf8Bytes(new { type = "subscribe", product_ids = ids, channels = Channels }),
             WebSocketMessageType.Text, true, timeout.Token);
 
         var lastSent = new Dictionary<string, long>();

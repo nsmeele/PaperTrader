@@ -80,7 +80,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
 
     // Loop.
 
-    protected override async Task ExecuteAsync(CancellationToken ct)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         store.Initialise();
         LoadState();
@@ -89,7 +89,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
             TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         try
         {
-            await foreach (var (action, done) in _channel.Reader.ReadAllAsync(ct)) Handle(action, done);
+            await foreach (var (action, done) in _channel.Reader.ReadAllAsync(stoppingToken)) Handle(action, done);
         }
         finally
         {
@@ -114,10 +114,10 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         }
         catch (Exception e)
         {
-            log.LogError(e, "Engine action failed; restoring the last saved state");
+            log.ActionFailed(e);
             error = new OrderRejectedException("Saving failed. Your account is back to its last saved state.");
             try { LoadState(); }
-            catch (Exception inner) { log.LogCritical(inner, "The saved state could not be read"); }
+            catch (Exception inner) { log.StateUnreadable(inner); }
         }
 
         Publish();
@@ -365,7 +365,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         store.Save(State(), fill, botEvent);
         Remember(botEvent);
         AddFirst(_fills, fill, AccountStore.FillsKept);
-        log.LogInformation("{Side} {Quantity} {Symbol} at {Price} ({Reason})", fill.Side, fill.Quantity, fill.Symbol, fill.Price, fill.Reason);
+        log.OrderFilled(fill.Side, fill.Quantity, fill.Symbol, fill.Price, fill.Reason);
     }
 
     private void StartDayIfNeeded()
@@ -427,7 +427,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
             _portfolio.Cash, value, DayStarted ? value - _day!.StartValue : 0, DailyLossReached,
             [.. Instrument.All.Select(View)], [.. _fills], [.. _values], [.. _botEvents], _trader, _portfolio.SellAt);
         try { Changed?.Invoke(); }
-        catch (Exception e) { log.LogWarning(e, "A snapshot listener failed"); }
+        catch (Exception e) { log.ListenerFailed(e); }
     }
 
     private InstrumentView View(Instrument instrument)

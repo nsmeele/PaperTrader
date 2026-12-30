@@ -4,7 +4,7 @@ using PaperTrader.Core;
 namespace PaperTrader.Web.Market;
 
 /// <summary>In-memory cache of daily and hourly candles, shared by the bots and the backtest page.</summary>
-public sealed class HistoryStore(IHistoryProvider provider, TimeProvider clock, ILogger<HistoryStore> log)
+public sealed class HistoryStore(IHistoryProvider provider, TimeProvider clock, ILogger<HistoryStore> log) : IDisposable
 {
     private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(55);
 
@@ -32,7 +32,7 @@ public sealed class HistoryStore(IHistoryProvider provider, TimeProvider clock, 
         }
         catch (Exception e) when (!ct.IsCancellationRequested && _cache.TryGetValue(key, out _))
         {
-            log.LogWarning(e, "Refreshing history for {Symbol} failed; using the older copy", key.Symbol);
+            log.UsingOlderHistory(e, key.Symbol);
             return _cache[key].Candles;
         }
         finally
@@ -40,6 +40,8 @@ public sealed class HistoryStore(IHistoryProvider provider, TimeProvider clock, 
             _gate.Release();
         }
     }
+
+    public void Dispose() => _gate.Dispose();
 
     private IReadOnlyList<Candle>? Fresh((string, bool) key) =>
         _cache.TryGetValue(key, out var e) && clock.GetUtcNow() - e.Fetched < MaxAge ? e.Candles : null;

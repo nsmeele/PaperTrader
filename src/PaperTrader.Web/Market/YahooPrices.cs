@@ -25,7 +25,7 @@ public sealed class YahooPrices(YahooClient yahoo, ILogger<YahooPrices> log) : I
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
-            log.LogWarning("No quote for {Symbol}: {Message}", symbol, e.Message);
+            log.FetchFailed("quote", symbol, e.Message);
             return null;
         }
     }

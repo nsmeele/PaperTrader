@@ -68,10 +68,10 @@ public sealed class TradingDb(DbContextOptions<TradingDb> options) : DbContext(o
     public DbSet<BotEventRow> BotEvents => Set<BotEventRow>();
     public DbSet<TradeRow> Trades => Set<TradeRow>();
 
-    protected override void OnModelCreating(ModelBuilder model)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        model.Entity<PositionRow>().HasKey(p => p.Symbol);
-        model.Entity<BotRow>().HasKey(b => b.Symbol);
+        modelBuilder.Entity<PositionRow>().HasKey(p => p.Symbol);
+        modelBuilder.Entity<BotRow>().HasKey(b => b.Symbol);
     }
 }
 

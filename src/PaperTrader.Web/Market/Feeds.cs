@@ -7,7 +7,7 @@ public abstract class PollingFeed(string what, TimeSpan interval, IEnumerable<In
 {
     protected abstract Task FetchAsync(string symbol, CancellationToken ct);
 
-    protected override async Task ExecuteAsync(CancellationToken ct)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(interval);
         do
@@ -16,14 +16,14 @@ public abstract class PollingFeed(string what, TimeSpan interval, IEnumerable<In
             {
                 try
                 {
-                    await FetchAsync(instrument.Symbol, ct);
+                    await FetchAsync(instrument.Symbol, stoppingToken);
                 }
-                catch (Exception e) when (!ct.IsCancellationRequested)
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested)
                 {
-                    log.LogWarning("No {What} for {Symbol}: {Message}", what, instrument.Symbol, e.Message);
+                    log.FetchFailed(what, instrument.Symbol, e.Message);
                 }
             }
-        } while (await timer.WaitForNextTickAsync(ct));
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }
 
@@ -50,7 +50,7 @@ public sealed class HourFeed(IHistoryProvider history, TradingEngine engine, ILo
 /// <summary>Passes the live prices of every source on to the engine, and reconnects when a source stops.</summary>
 public sealed class PriceFeed(IEnumerable<IPriceProvider> providers, TradingEngine engine, TimeProvider clock, ILogger<PriceFeed> log) : BackgroundService
 {
-    protected override Task ExecuteAsync(CancellationToken ct) => Task.WhenAll(providers.Select(p => FollowAsync(p, ct)));
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(providers.Select(p => FollowAsync(p, stoppingToken)));
 
     private async Task FollowAsync(IPriceProvider provider, CancellationToken ct)
     {
@@ -65,7 +65,7 @@ public sealed class PriceFeed(IEnumerable<IPriceProvider> providers, TradingEngi
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
-                log.LogWarning("{Source} connection lost: {Message}", provider.Source, e.Message);
+                log.ConnectionLost(provider.Source, e.Message);
             }
 
             if (clock.GetUtcNow() - started > TimeSpan.FromMinutes(1)) delay = TimeSpan.FromSeconds(1);

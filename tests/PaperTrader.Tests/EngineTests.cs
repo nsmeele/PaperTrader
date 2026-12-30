@@ -19,23 +19,14 @@ public sealed class EngineTests : IAsyncLifetime
     private const string Btc = "BTC-EUR";
     private const string Trend = "Moving averages 5/50";
 
-    private sealed class Factory(string connection) : IDbContextFactory<TradingDb>
-    {
-        public TradingDb CreateDbContext() => new(new DbContextOptionsBuilder<TradingDb>().UseSqlite(connection).Options);
-    }
-
     private readonly Clock _clock = new();
-    private readonly SqliteConnection _keepAlive;
+    private readonly TestDatabase _database = new();
     private readonly AccountStore _store;
     private TradingEngine _engine;
 
     public EngineTests()
     {
-        // A named in-memory database lives as long as one connection stays open.
-        var connection = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
-        _keepAlive = new SqliteConnection(connection);
-        _keepAlive.Open();
-        _store = new AccountStore(new Factory(connection));
+        _store = new AccountStore(_database);
         _engine = NewEngine();
     }
 
@@ -45,7 +36,7 @@ public sealed class EngineTests : IAsyncLifetime
     {
         await _engine.StopAsync(default);
         _engine.Dispose();
-        _keepAlive.Dispose();
+        _database.Dispose();
     }
 
     /// <summary>Loses its connection once, then delivers one price.</summary>
@@ -750,7 +741,7 @@ public sealed class EngineTests : IAsyncLifetime
 
     private void Sql(string sql)
     {
-        using var command = _keepAlive.CreateCommand();
+        using var command = _database.Connection.CreateCommand();
         command.CommandText = sql;
         command.ExecuteNonQuery();
     }
