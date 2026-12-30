@@ -173,6 +173,28 @@ public sealed class ScreenTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Home_lists_every_holding_with_the_largest_profit_first()
+    {
+        const string sol = "SOL-EUR", asml = "ASML.AS";
+        await Price(100, sol);
+        await Price(100, asml);
+        foreach (var symbol in new[] { Btc, sol, asml }) await _engine.BuyAsync(symbol, 1000);
+        await _engine.SetBotAsync(sol, "Breakout 55");
+        await Price(95);
+        await Price(105, sol);
+        await Price(120, asml);
+
+        var page = _browser.Render<Home>();
+        Assert.Equal(["ASML", "Solana", "Bitcoin"], page.FindAll(".holdings a.pick").Select(a => a.TextContent));
+        Assert.Contains("Solana", Assert.Single(page.FindAll(".holdings li"), li => li.TextContent.Contains("Bot on")).TextContent);
+        Assert.Equal(3, page.FindAll("ul.shares li").Count); // shares, crypto and cash
+
+        await _engine.SellAsync(sol);
+        page.WaitForAssertion(() =>
+            Assert.Equal(["ASML", "Bitcoin"], page.FindAll(".holdings a.pick").Select(a => a.TextContent)), Patience);
+    }
+
+    [Fact]
     public async Task Starting_again_asks_for_confirmation()
     {
         await _engine.BuyAsync(Btc, 1000);
