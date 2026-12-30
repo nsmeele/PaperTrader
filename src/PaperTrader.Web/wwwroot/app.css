@@ -188,6 +188,8 @@
     button, input, select { font: inherit; color: inherit; }
     button, .button, select, input[type=number], input[type=search] { min-height: var(--control); padding: var(--space-2xs) var(--space-m); border: 1px solid var(--field); border-radius: var(--round-m); background: var(--surface); }
     select, input[type=number], input[type=search] { width: 100%; }
+    /* Safari ignores the height of its own select, so this one is drawn here, arrow included. */
+    select { appearance: none; padding-right: calc(var(--space-m) * 2.5); background: linear-gradient(45deg, transparent 50%, currentColor 50%) right calc(var(--space-m) + 6px) center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right var(--space-m) center / 6px 6px no-repeat, var(--surface); }
     input::placeholder { color: var(--muted); opacity: 1; }
     button, .button { cursor: pointer; font-weight: 600; border-radius: var(--control); transition: background-color var(--quick), border-color var(--quick); }
     .button { display: inline-flex; align-items: center; text-decoration: none; }
@@ -352,6 +354,9 @@
         .app nav { position: fixed; inset: auto 0 0; z-index: 20; grid-template-columns: repeat(4, 1fr); padding: var(--space-2xs) var(--space-xs) calc(var(--space-2xs) + env(safe-area-inset-bottom)); background: var(--quay); }
         .app nav a { flex-direction: column; justify-content: center; gap: 0; padding: var(--space-2xs); font-size: var(--text-s); }
         .app > main { padding-bottom: calc(var(--space-2xl) * 2); }
+        /* Links on their own are as easy to hit as a button. */
+        .brand a, .heading > a, .back { display: inline-flex; align-items: center; min-height: var(--control); }
+        .brand a { margin-block: calc(-1 * var(--space-2xs)); }
     }
     @media (max-width: 640px) {
         .bar, .app > .bar { padding: var(--space-xs) var(--space-m); }
@@ -399,7 +404,7 @@
     .market td .pick { margin-right: var(--space-xs); }
     .market td { font-variant-numeric: tabular-nums; }
     .market .pick { font: 700 var(--text-l)/var(--leading-tight) var(--display); }
-    .market .group th { padding-top: var(--space-xl); color: var(--ink); font: 750 var(--text-xl)/var(--leading-tight) var(--display); }
+    .market .group th { padding-top: var(--space-xl); color: var(--ink); font: 750 var(--text-xl)/var(--leading-tight) var(--display); white-space: normal; }
     .market .group .tag { margin-left: var(--space-xs); }
     .market tbody tr:not(.group):hover { background: var(--sunken); }
 
@@ -483,6 +488,13 @@
     }
     @media (max-width: 640px) {
         .run .primary { width: 100%; }
+        .trade { padding: var(--space-m); }
+        /* Amounts of five figures fit on the narrowest phones too. */
+        .worth { font-size: min(var(--text-4xl), 14vw); }
+        .market :is(th, td) { padding-inline: var(--space-xs); }
+        .market :is(th, td):first-child { padding-left: 0; }
+        /* The price is the last column here; the ones after it are hidden. */
+        .market .n { padding-right: 0; }
     }
     @media (prefers-reduced-motion: no-preference) {
         .split > * { transition: flex-grow var(--calm) cubic-bezier(.2, .8, .2, 1); }
