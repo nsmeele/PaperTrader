@@ -26,7 +26,7 @@ Run the tests with `dotnet test`.
 
 **Bots** shows, for each bot, the numbers it looks at, what it is waiting for, and a logbook of what it did and why.
 
-The **day trader** on the same page is one switch for everything at once: it watches all instruments you have no bot or position in, and decides for itself what to buy, by which rule, and when to sell.
+The **day trader** on the same page is one switch for everything at once: it watches all instruments you have no bot or position in, and buys when a price closes higher than in the past 55 trading days. Like every bot, it sells at a fixed profit or loss, which you choose on that page.
 
 **Test** puts a strategy through its paces. It tries every variant on the first 70% of the price history, picks the best, then judges it on the remaining 30%, which played no part in the choice. The result sits next to plain buy and hold, which is often harder to beat than you'd think.
 
