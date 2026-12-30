@@ -1,24 +1,25 @@
 namespace PaperTrader.Web.Components;
 
 /// <summary>
-/// Where the prices a bot watches lie on a line, in percent from the left. The price now is always in the middle:
-/// lower prices are to the left of it, higher ones to the right.
+/// Where the price now lies on a gauge, in percent from the left. The middle is the price that matters: what was paid,
+/// or for a bot that wants to buy, the price it waits for. A price beyond an end stands at that end.
 /// </summary>
-public sealed record PriceTrack(double Goal, double? Stop)
+/// <param name="Middle">What was paid, or the price to buy at.</param>
+public sealed record PriceTrack(double Now, double Middle)
 {
-    public const double Now = 50;
+    /// <summary>Change shown at both ends while waiting to buy.</summary>
+    public const decimal BuyReach = 0.10m;
 
-    /// <summary>The line covers at least this change both ways, so a goal that is close also looks close.</summary>
-    private const double SmallestReach = 0.10;
+    public double FillStart => Math.Min(Now, Middle);
+    public double FillLength => Math.Abs(Now - Middle);
 
-    public double WayStart => Math.Min(Now, Goal);
-    public double WayLength => Math.Abs(Goal - Now);
-
-    public static PriceTrack Of(decimal now, decimal goal, decimal? stop)
+    /// <summary>From the price that sells with a loss, on the left, to the one that sells with a profit.</summary>
+    public static PriceTrack Held(decimal now, decimal paid, decimal low, decimal high)
     {
-        double Change(decimal price) => (double)(price / now - 1);
-        var reach = Math.Max(SmallestReach, Math.Max(Math.Abs(Change(goal)), stop is { } s ? Math.Abs(Change(s)) : 0));
-        double Place(decimal price) => Now + Now * Change(price) / reach;
-        return new PriceTrack(Place(goal), stop is { } low ? Place(low) : null);
+        double Place(decimal price) => high > low ? Math.Clamp((double)((price - low) / (high - low)) * 100, 0, 100) : 50;
+        return new PriceTrack(Place(now), Place(paid));
     }
+
+    public static PriceTrack Buying(decimal now, decimal goal) =>
+        Held(now, goal, goal * (1 - BuyReach), goal * (1 + BuyReach));
 }

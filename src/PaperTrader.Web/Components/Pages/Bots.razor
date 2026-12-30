@@ -2,31 +2,70 @@
 @inherits EnginePage
 
 <PageTitle>@L["Your bots"] · PaperTrader</PageTitle>
-<section class="hero"><h1>@L["What your bots are doing"]</h1></section>
 
 @if (Engine.Snapshot is not { } s)
 {
+    <section class="hero"><h1>@L["What your bots are doing"]</h1></section>
     <p role="status">@L["Loading your account…"]</p>
-}
-else if (s.BotEvents.Count == 0 && s.Instruments.All(i => i.Bot is null))
-{
-    <section class="start">
-        <h2>@L["No bots yet"]</h2>
-        <p>@L["A bot buys and sells by a fixed rule while this app is running. Pick something, then choose “Let a bot do it for me”."]</p>
-        <a class="button primary" href="market">@L["See what you can buy"]</a>
-    </section>
 }
 else
 {
-    <div class="bots">
-        @foreach (var i in s.Instruments.Where(i => i.Bot is not null))
-        {
-            <BotCard @key="i.Instrument.Symbol" View="i" BuyingPaused="s.BuyingPaused" Named />
-        }
-    </div>
+    var own = s.Instruments.Where(i => i is { Bot: not null, ByTrader: false }).ToList();
+    var bought = s.Instruments.Where(i => i is { InBotHands: true, Position: not null }).ToList();
+    // Without money, or on a day without buying, a bot can't buy however close the price is.
+    var closest = s.Instruments
+        .Where(i => i.Position is not null || (!s.BuyingPaused && i.BotBudget >= TradingEngine.SmallestBotOrder))
+        .Where(i => i.Bot is not null && BotText.ToGo(L, i) != "")
+        .MinBy(i => Math.Abs(i.Goal!.Value / i.Quote!.Value.Price - 1));
 
-    <section class="logbook">
-        <h2>@L["Bot logbook"]</h2>
-        <BotLog Events="s.BotEvents" Named />
+    <section class="hero panel">
+        <h1 class="@(closest is null && bought.Count == 0 ? "" : "small")">@L["What your bots are doing"]</h1>
+        @if (bought.Count > 0)
+        {
+            var profit = bought.Sum(i => i.Profit);
+            <p class="worth @Format.Tone(profit)">@Format.EuroSigned(profit)</p>
+            <p>@L["Result so far on what your bots hold, now worth {0}.", Format.Euro(bought.Sum(i => i.Value))]</p>
+        }
+        @if (closest is not null)
+        {
+            var toGo = BotText.ToGo(L, closest);
+            <p class="@(bought.Count > 0 ? "" : "closest")">@(closest.Position is null
+                ? L["{0} is closest to buying: the price still has to go {1}.", closest.Instrument.Name, toGo]
+                : L["{0} is closest to selling with profit: the price still has to go {1}.", closest.Instrument.Name, toGo])</p>
+        }
     </section>
+
+    <TraderPanel Snapshot="s" />
+
+    <section class="team">
+        <h2>@L["Your own bots"]</h2>
+        @if (own.Count == 0)
+        {
+            <div class="start">
+                <p>@L["A bot buys and sells by a fixed rule while this app is running. Pick something, then choose “Let a bot do it for me”."]</p>
+                <a class="button" href="market">@L["See what you can buy"]</a>
+            </div>
+        }
+        else
+        {
+            <BotBoard Bots="own" BuyingPaused="s.BuyingPaused" Explained />
+        }
+    </section>
+
+    @if (s.BotEvents.Count > 0)
+    {
+        <section class="logbook">
+            <h2>@L["Bot logbook"]</h2>
+            <Timeline Lines="Timeline.Of(L, s.BotEvents)" Named />
+        </section>
+    }
+
+    <SellSetting Snapshot="s" />
+
+    <details class="team">
+        <summary>@L["When the bots check the prices"]</summary>
+        <p>@BotText.CheckRhythm(L, crypto: false)</p>
+        <p>@BotText.CheckRhythm(L, crypto: true)</p>
+        <p class="muted">@L["At each check, a bot sells if the price has reached the profit or the loss. Its rule for buying only changes after a completed day, or a completed hour for rules that look every hour. All of this only happens while the app is running."]</p>
+    </details>
 }

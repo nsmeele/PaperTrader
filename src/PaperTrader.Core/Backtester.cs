@@ -1,19 +1,9 @@
 namespace PaperTrader.Core;
 
-public sealed record BacktestOptions(double StartCapital = 10_000, CostModel? Costs = null, double? StopLoss = null,
-    double? TakeProfit = null, double? TrailingStop = null)
+public sealed record BacktestOptions(double StartCapital = 10_000, CostModel? Costs = null, double? StopLoss = null, double? TakeProfit = null)
 {
-    /// <summary>Limits losses at the same point as the bots do.</summary>
-    public static readonly BacktestOptions WithStopLoss = new(StopLoss: (double)new RiskLimits().StopLoss);
-
-    /// <summary>The chosen exits, at the same points as the bots use.</summary>
-    public static BacktestOptions With(bool stopLoss, bool takeProfit, bool trailingStop)
-    {
-        var limits = new RiskLimits();
-        return new(StopLoss: stopLoss ? (double)limits.StopLoss : null,
-            TakeProfit: takeProfit ? (double)limits.TakeProfit : null,
-            TrailingStop: trailingStop ? (double)limits.TrailingStop : null);
-    }
+    /// <summary>Sells at the same profit and loss, as the bots do.</summary>
+    public static BacktestOptions LikeBots(decimal sellAt) => new(StopLoss: (double)sellAt, TakeProfit: (double)sellAt);
 
     public CostModel EffectiveCosts => Costs ?? new CostModel();
 }
@@ -34,7 +24,7 @@ public static class Backtester
 {
     /// <summary>
     /// Runs a strategy over candles[from..to]. The signal uses closes up to and including yesterday
-    /// and is executed at today's open. Candles before <paramref name="from"/> only serve as warm-up.
+    /// and is executed at today's open. It sells at the profit or loss in the options, and keeps what it has without them. Candles before <paramref name="from"/> only serve as warm-up.
     /// </summary>
     public static BacktestResult Run(IReadOnlyList<Candle> candles, IStrategy strategy, BacktestOptions options, int from = 0, int? to = null)
     {
@@ -42,12 +32,13 @@ public static class Backtester
         if (from < 0 || end > candles.Count || end - from < 2)
             throw new ArgumentException("A backtest needs at least two candles.");
 
+        if (options.TakeProfit is { } sellAt) strategy = strategy.SellingAt(sellAt);
         var closes = candles.Select(c => c.Close).ToArray();
         var costs = options.EffectiveCosts;
         var cash = options.StartCapital;
-        double shares = 0, entryPrice = 0, peak = 0, costsPaid = 0;
+        double shares = 0, entryPrice = 0, costsPaid = 0;
         var orders = 0;
-        var stoppedOut = false;
+        var blocked = false;
         var curve = new List<EquityPoint>(end - from);
 
         void Sell(double price)
@@ -63,43 +54,35 @@ public static class Backtester
         for (var i = from; i < end; i++)
         {
             var today = candles[i];
-            var wantsLong = i >= strategy.Warmup && strategy.WantsLong(closes.AsSpan(0, i), shares > 0);
-            if (!wantsLong) stoppedOut = false;
+            var wantsToBuy = shares == 0 && i >= strategy.Warmup && strategy.WantsToBuy(closes.AsSpan(0, i));
+            if (shares == 0 && !wantsToBuy) blocked = false;
 
-            if (wantsLong && shares == 0 && !stoppedOut)
+            if (wantsToBuy && !blocked)
             {
                 entryPrice = today.Open * (1 + costs.Slippage);
                 shares = cash / (entryPrice * (1 + costs.Fee));
                 costsPaid += shares * entryPrice * costs.Fee + shares * (entryPrice - today.Open);
                 cash = 0;
-                peak = entryPrice;
                 orders++;
-            }
-            else if (!wantsLong && shares > 0)
-            {
-                Sell(today.Open);
             }
 
             if (shares > 0)
             {
-                // A candle doesn't tell whether its high or its low came first. So the peak only counts earlier candles,
-                // and when both limits were hit the lower one is assumed to be first.
-                var floor = Math.Max(
-                    options.StopLoss is { } stop ? entryPrice * (1 - stop) : 0,
-                    options.TrailingStop is { } trail ? peak * (1 - trail) : 0);
+                // A candle doesn't tell whether its high or its low came first. When both limits were hit, the loss is
+                // assumed to be first.
+                var floor = options.StopLoss is { } stop ? entryPrice * (1 - stop) : 0;
                 var target = options.TakeProfit is { } profit ? entryPrice * (1 + profit) : double.PositiveInfinity;
                 if (today.Low <= floor)
                 {
                     // A gap below the stop fills at the open, not at the stop price.
                     Sell(Math.Min(today.Open, floor));
-                    stoppedOut = true;
+                    blocked = true;
                 }
                 else if (today.High >= target)
                 {
                     Sell(Math.Max(today.Open, target));
-                    stoppedOut = true;
+                    blocked = true;
                 }
-                else peak = Math.Max(peak, today.High);
             }
 
             // One point per day, also when the candles are hours.
@@ -170,6 +153,6 @@ public static class Optimiser
             strategy, results.Length, candles[split].Date,
             results[best],
             Backtester.Run(candles, strategy, options, split),
-            Backtester.Run(candles, new BuyAndHold(), options with { StopLoss = null, TakeProfit = null, TrailingStop = null }, split));
+            Backtester.Run(candles, new BuyAndHold(), options with { StopLoss = null, TakeProfit = null }, split));
     }
 }

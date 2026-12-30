@@ -2,7 +2,13 @@
 @inherits EnginePage
 
 <PageTitle>@L["What you can buy"] · PaperTrader</PageTitle>
-<section class="hero"><h1>@L["What you can buy"]</h1></section>
+<section class="hero">
+    <h1>@L["What you can buy"]</h1>
+    @if (Engine.Snapshot is { } account)
+    {
+        <p class="lead">@(account.Cash < 1 ? L["You have no cash left. Sell something first."] : L["You have {0} to spend.", Format.Euro(account.Cash)])</p>
+    }
+</section>
 
 @if (Engine.Snapshot is not { } s)
 {
@@ -41,7 +47,8 @@ else
                 <thead>
                     <tr><th>@L["Name"]</th><th class="n">@L["Price"]</th><th class="n wide">@L["Today"]</th><th class="n wide">@L["You own"]</th></tr>
                 </thead>
-                @foreach (var group in found.GroupBy(i => i.Instrument.Group))
+                @* What you can trade now comes first. *@
+                @foreach (var group in found.GroupBy(i => i.Instrument.Group).OrderByDescending(g => g.Any(i => i.CanTrade)))
                 {
                     // Said once in the heading when it goes for the whole group.
                     var closed = group.All(i => i.Quote is not null && !i.CanTrade);
@@ -53,7 +60,7 @@ else
                             <tr @key="symbol">
                                 <td>
                                     <a class="pick" href="market/@symbol">@i.Instrument.Name</a>
-                                    @if (i.Bot is not null)
+                                    @if (i.InBotHands)
                                     {
                                         <span class="tag">@L["Bot on"]</span>
                                     }

@@ -52,10 +52,10 @@ public sealed class EngineTests : IAsyncLifetime
     private void Price(decimal price, string symbol = Btc) =>
         _engine.OnPrice(new PriceUpdate(new Quote(symbol, price, _clock.Now), null));
 
-    private void History(bool rising, int lastDayAge = 1)
+    private void History(bool rising, int lastDayAge = 1, string symbol = Btc)
     {
         var last = DateOnly.FromDateTime(_clock.Now.UtcDateTime).AddDays(-lastDayAge);
-        _engine.OnHistory(Btc, [.. Enumerable.Range(0, 60).Select(i =>
+        _engine.OnCandles(symbol, [.. Enumerable.Range(0, 60).Select(i =>
         {
             var p = rising ? 100d + i : 200d - i;
             return new Candle(last.AddDays(i - 59), p, p, p, p);
@@ -121,15 +121,18 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Bot_sells_when_the_signal_drops()
+    public async Task Bot_keeps_its_position_when_the_signal_drops()
     {
         await _engine.SetBotAsync(Btc, Trend);
         History(rising: true);
         Price(100);
         History(rising: false);
+        Price(109);
+        Price(91);
         var s = await Settled();
-        Assert.Null(View(s).Position);
-        Assert.Equal(2, s.Fills.Count);
+        Assert.NotNull(View(s).Position);
+        Assert.Single(s.Fills);
+        Assert.Equal(BotStatus.Invested, View(s).BotStatus);
     }
 
     [Fact]
@@ -162,66 +165,72 @@ public sealed class EngineTests : IAsyncLifetime
     [Fact]
     public async Task Take_profit_sells_during_the_day_and_blocks_reentry()
     {
-        await _engine.SetBotAsync(Btc, Trend, new BotExits(TakeProfit: true, TrailingStop: false));
+        await _engine.SetBotAsync(Btc, Trend);
         History(rising: true);
         Price(100);
-        Price(108);
-        Assert.NotNull(View(await Settled()).Position); // the purchase price includes slippage
-        Price(108.1m);
+        Price(110);
+        var held = View(await Settled());
+        Assert.NotNull(held.Position); // the purchase price includes slippage
+        Assert.InRange(held.TakeProfitPrice!.Value, 110.01m, 110.1m);
+        Price(110.1m);
         Price(105);
         var s = await Settled();
         Assert.Null(View(s).Position);
         Assert.Equal(OrderReason.TakeProfit, s.Fills[0].Reason);
         Assert.Equal(BotEventKind.TakeProfit, s.BotEvents[0].Kind);
         Assert.Equal(2, s.Fills.Count);
+        Assert.True(s.Fills[0].RealizedProfit > 0);
     }
 
     [Fact]
-    public async Task Trailing_stop_moves_up_with_the_price_and_survives_a_restart()
-    {
-        await _engine.SetBotAsync(Btc, Trend, new BotExits(TakeProfit: false, TrailingStop: true));
-        History(rising: true);
-        Price(100);
-        Assert.Equal(95, View(await Settled()).TrailingStopPrice);
-        Price(130);
-        Price(125);
-        Assert.Equal(123.5m, View(await Settled()).FloorPrice);
-        _clock.Now += TimeSpan.FromMinutes(5);
-        Price(125);
-        await Settled();
-        await Restart();
-        Price(124);
-        Assert.NotNull(View(await Settled()).Position);
-        Price(123.5m);
-        var s = await Settled();
-        Assert.Null(View(s).Position);
-        Assert.Equal(OrderReason.TrailingStop, s.Fills[0].Reason);
-    }
-
-    [Fact]
-    public async Task Without_the_extra_exits_only_the_rule_and_the_stop_loss_sell()
+    public async Task Chosen_percentage_counts_at_once_and_survives_a_restart_and_a_reset()
     {
         await _engine.SetBotAsync(Btc, Trend);
         History(rising: true);
         Price(100);
-        Price(130);
-        Price(100);
+        Price(104);
         Assert.NotNull(View(await Settled()).Position);
-        // Switching the trailing stop on must not sell at once because of the old peak.
-        await _engine.SetBotAsync(Btc, Trend, new BotExits(false, true));
+        await _engine.SetSellAtAsync(0.03m);
         var s = await Settled();
-        Assert.Equal(95, View(s).TrailingStopPrice);
-        Assert.Contains(s.BotEvents, e => e.Kind == BotEventKind.Changed);
+        Assert.Null(View(s).Position);
+        Assert.Equal(OrderReason.TakeProfit, s.Fills[0].Reason);
+
+        await Assert.ThrowsAsync<OrderRejectedException>(() => _engine.SetSellAtAsync(0.5m));
+        await Restart();
+        Assert.Equal(0.03m, (await Settled()).SellAt);
+        await _engine.ResetAsync();
+        Assert.Equal(0.03m, _engine.Snapshot!.SellAt);
     }
 
     [Fact]
-    public async Task Changing_the_exits_keeps_the_bot_blocked()
+    public async Task Databases_from_before_the_chosen_percentage_still_work()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        Sql("ALTER TABLE Accounts DROP COLUMN SellAt");
+        await Restart();
+        Assert.Equal(0.10m, (await Settled()).SellAt);
+    }
+
+    [Fact]
+    public async Task Bot_also_sells_without_usable_history()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        await Settled();
+        await Restart();
+        Price(111);
+        Assert.Null(View(await Settled()).Position);
+    }
+
+    [Fact]
+    public async Task Starting_the_same_bot_again_keeps_it_blocked()
     {
         await _engine.SetBotAsync(Btc, Trend);
         History(rising: true);
         Price(100);
         await _engine.SellAsync(Btc);
-        await _engine.SetBotAsync(Btc, Trend, new BotExits(true, true));
+        await _engine.SetBotAsync(Btc, Trend);
         Assert.Null(View(await Settled()).Position);
     }
 
@@ -231,7 +240,7 @@ public sealed class EngineTests : IAsyncLifetime
         void Hours(double last)
         {
             var start = _clock.Now.AddHours(-24);
-            _engine.OnHours(Btc, [.. Enumerable.Range(0, 24).Select(i =>
+            _engine.OnCandles(Btc, [.. Enumerable.Range(0, 24).Select(i =>
             {
                 var p = i == 23 ? last : 100d;
                 var hour = start.AddHours(i);
@@ -246,7 +255,7 @@ public sealed class EngineTests : IAsyncLifetime
         Hours(95);
         Assert.NotNull(View(await Settled()).Position);
         _clock.Now += TimeSpan.FromHours(1);
-        Price(100);
+        Price(111);
         Hours(101);
         Assert.Null(View(await Settled()).Position);
         _clock.Now += TimeSpan.FromHours(5);
@@ -259,7 +268,7 @@ public sealed class EngineTests : IAsyncLifetime
         void Days(double change)
         {
             var last = DateOnly.FromDateTime(_clock.Now.UtcDateTime).AddDays(-1);
-            _engine.OnHistory(Btc, [.. Enumerable.Range(0, 400).Select(i =>
+            _engine.OnCandles(Btc, [.. Enumerable.Range(0, 400).Select(i =>
             {
                 var p = 100 * Math.Pow(1 + change, i);
                 return new Candle(last.AddDays(i - 399), p, p, p, p);
@@ -282,6 +291,7 @@ public sealed class EngineTests : IAsyncLifetime
         Price(101);
         Assert.Single((await Settled()).BotEvents, e => e.Kind == BotEventKind.Chose);
 
+        Price(89);
         Days(-0.01);
         s = await Settled();
         Assert.Null(View(s).Position);
@@ -289,14 +299,121 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Databases_from_before_the_extra_exits_still_work()
+    public async Task Day_trader_buys_what_rises_and_leaves_what_falls()
+    {
+        await _engine.SetTraderAsync(true);
+        History(rising: true);
+        History(rising: false, symbol: "SOL-EUR");
+        Price(100);
+        Price(100, "SOL-EUR");
+        var s = await Settled();
+        Assert.True(s.Trader);
+        Assert.InRange(View(s).Value, 495m, 500m); // a twentieth of the account
+        Assert.Equal(OrderReason.Rule(TradingEngine.TraderRule), Assert.Single(s.Fills).Reason);
+        Assert.Equal(BotEventKind.Bought, Assert.Single(s.BotEvents).Kind); // checks without an order stay out of the logbook
+    }
+
+    [Theory]
+    [InlineData(89, OrderReason.StopLoss)]
+    [InlineData(111, OrderReason.TakeProfit)]
+    public async Task Day_trader_sells_at_the_fixed_loss_or_profit(int price, string reason)
+    {
+        await _engine.SetTraderAsync(true);
+        History(rising: true);
+        Price(100);
+        Assert.NotNull(View(await Settled()).Position);
+        Price(price);
+        var s = await Settled();
+        Assert.Null(View(s).Position);
+        Assert.Equal(reason, s.Fills[0].Reason);
+    }
+
+    [Fact]
+    public async Task Day_trader_switches_to_its_current_rule_after_an_update()
+    {
+        await _engine.SetTraderAsync(true);
+        History(rising: true);
+        Price(100);
+        await Settled();
+        await _engine.StopAsync(default);
+        Sql("UPDATE Bots SET Strategy = 'Best hourly rule 120'");
+        _engine = NewEngine();
+        await _engine.StartAsync(default);
+        var view = View(await Settled());
+        Assert.Equal(TradingEngine.TraderRule, view.Bot);
+        Assert.NotNull(view.Position);
+    }
+
+    [Fact]
+    public async Task Day_trader_keeps_off_what_the_user_has()
+    {
+        Price(100);
+        await _engine.BuyAsync(Btc, 1000);
+        await _engine.SetBotAsync("SOL-EUR", Trend);
+        await _engine.SetTraderAsync(true);
+        History(rising: false);
+        Price(100);
+        var s = await Settled();
+        Assert.NotNull(View(s).Position);
+        Assert.Null(View(s).Bot);
+        Assert.False(s.Instruments.Single(i => i.Instrument.Symbol == "SOL-EUR").ByTrader);
+
+        // Once sold it may watch it, but not buy it straight back.
+        History(rising: true);
+        await _engine.SellAsync(Btc);
+        Price(100);
+        s = await Settled();
+        Assert.True(View(s).ByTrader);
+        Assert.Null(View(s).Position);
+
+        // And the user can still buy it back by hand.
+        await _engine.BuyAsync(Btc, 500);
+        Assert.Null(View(_engine.Snapshot!).Bot);
+    }
+
+    [Fact]
+    public async Task Day_trader_survives_a_restart_and_leaves_its_positions_when_stopped()
+    {
+        await _engine.SetTraderAsync(true);
+        History(rising: true);
+        Price(100);
+        await Settled();
+        await Assert.ThrowsAsync<OrderRejectedException>(() => _engine.BuyAsync(Btc, 100));
+        await Restart();
+        var s = await Settled();
+        Assert.True(s.Trader);
+        Assert.True(View(s).ByTrader);
+
+        await _engine.SetTraderAsync(false);
+        s = await Settled();
+        Assert.All(s.Instruments, i => Assert.Null(i.Bot));
+        Assert.NotNull(View(s).Position);
+    }
+
+    [Fact]
+    public async Task Databases_from_before_the_day_trader_still_work()
     {
         await _engine.SetBotAsync(Btc, Trend);
-        foreach (var column in new[] { "TakeProfit", "TrailingStop", "Peak" }) Sql($"ALTER TABLE Bots DROP COLUMN {column}");
+        Sql("ALTER TABLE Bots DROP COLUMN ByTrader");
+        Sql("ALTER TABLE Accounts DROP COLUMN Trader");
         await Restart();
-        var view = View(await Settled());
-        Assert.Equal(Trend, view.Bot);
-        Assert.Equal(default, view.Exits);
+        var s = await Settled();
+        Assert.False(s.Trader);
+        Assert.Equal(Trend, View(s).Bot);
+    }
+
+    [Fact]
+    public async Task Databases_with_the_old_exits_and_rule_names_still_work()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        await _engine.StopAsync(default);
+        foreach (var column in new[] { "TakeProfit INTEGER NOT NULL DEFAULT 0", "TrailingStop INTEGER NOT NULL DEFAULT 0", "Peak TEXT NULL" })
+            Sql($"ALTER TABLE Bots ADD COLUMN {column}");
+        Sql("UPDATE Bots SET Strategy = 'RSI 14 (30/55)', TrailingStop = 1, Peak = '120'");
+        _engine = NewEngine();
+        await _engine.StartAsync(default);
+        await _engine.SetBotAsync("SOL-EUR", Trend);
+        Assert.Equal("RSI 14 (30)", View(await Settled()).Bot);
     }
 
     [Fact]
@@ -420,6 +537,45 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Finished_trades_are_kept_with_their_rule_also_after_a_reset()
+    {
+        Price(100);
+        await _engine.BuyAsync(Btc, 1000);
+        await _engine.BuyAsync(Btc, 500);
+        await _engine.SellAsync(Btc);
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        Price(89);
+        var s = await Settled();
+        await _engine.ResetAsync();
+
+        var trades = _store.LoadTrades();
+        Assert.Equal(2, trades.Count);
+        Assert.Equal((OrderReason.Manual, OrderReason.Manual, null), (trades[0].BuyReason, trades[0].SellReason, trades[0].Rule));
+        Assert.InRange(trades[0].Paid, 1499.99m, 1500m);
+        Assert.Equal((OrderReason.StopLoss, Trend), (trades[1].SellReason, trades[1].Rule));
+        Assert.True(trades[1].Now > trades[1].Limit);
+        var sales = s.Fills.Where(f => f.Side == Side.Sell).Reverse().ToList();
+        Assert.All(trades.Zip(sales), t => Assert.Equal(t.Second.RealizedProfit, t.First.Received - t.First.Paid, 6));
+    }
+
+    [Fact]
+    public async Task Sales_from_before_trades_were_kept_are_added_once()
+    {
+        await _engine.SetBotAsync(Btc, Trend);
+        History(rising: true);
+        Price(100);
+        await _engine.SellAsync(Btc);
+        Sql("DROP TABLE Trades");
+        await Restart();
+        await Settled();
+        await Restart();
+        await Settled();
+        Assert.Equal(Trend, Assert.Single(_store.LoadTrades()).Rule);
+    }
+
+    [Fact]
     public async Task Orders_keep_their_sequence_after_a_restart()
     {
         Price(100);
@@ -458,13 +614,14 @@ public sealed class EngineTests : IAsyncLifetime
         Price(100);
         await Expect(BotStatus.Invested);
         _clock.Now += TimeSpan.FromMinutes(6);
-        History(rising: false);
+        // A price that is too old to trade on.
+        _clock.Now += TimeSpan.FromMinutes(20);
+        _engine.OnPrice(new PriceUpdate(new Quote(Btc, 89, _clock.Now.AddMinutes(-10)), null));
         await Expect(BotStatus.WantsToSell);
-        Price(100);
-        await Expect(BotStatus.Waiting);
-        History(rising: true);
-        await _engine.SellAsync(Btc);
+        Price(89);
         await Expect(BotStatus.Blocked);
+        History(rising: false);
+        await Expect(BotStatus.Waiting);
     }
 
     [Fact]

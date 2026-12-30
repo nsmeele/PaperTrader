@@ -1,0 +1,74 @@
+@* The day trader: one switch, and how close everything it watches is to a trade. *@
+@inject TradingEngine Engine
+
+<section class="team">
+    <header class="heading">
+        <h2>@L["Day trader"]</h2>
+        <button class="@(Snapshot.Trader ? "" : "primary")" disabled="@_busy" @onclick="Switch">@(Snapshot.Trader ? L["Stop the day trader"] : L["Start the day trader"])</button>
+    </header>
+    @if (Snapshot.Trader)
+    {
+        <details>
+            <summary>@L["More about the day trader"]</summary>
+            @Rule
+            @Terms
+        </details>
+    }
+    else
+    {
+        @Rule
+        @Terms
+    }
+    <div role="status">
+        @if (_error is not null)
+        {
+            <p class="message bad">@_error</p>
+        }
+    </div>
+
+    @if (Snapshot.Trader)
+    {
+        var watched = Snapshot.Instruments.Where(i => i.ByTrader).ToList();
+        var held = watched.Where(i => i.Position is not null).OrderByDescending(i => i.Value).ToList();
+        var others = watched.Except(held).OrderByDescending(i => i.BotStatus == BotStatus.WantsToBuy).ToList();
+
+        <h3>@L["Bought by the day trader"]</h3>
+        @if (held.Count == 0)
+        {
+            <p class="muted">@L["Nothing right now. After starting, it takes a few minutes to look at everything."]</p>
+        }
+        else
+        {
+            <BotBoard Bots="held" BuyingPaused="Snapshot.BuyingPaused" />
+        }
+        @if (others.Count > 0)
+        {
+            <details>
+                <summary>@L["What else it is watching ({0})", others.Count]</summary>
+                <BotBoard Bots="others" BuyingPaused="Snapshot.BuyingPaused" />
+            </details>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public required EngineSnapshot Snapshot { get; set; }
+
+    private string? _error;
+    private bool _busy;
+
+    private RenderFragment Rule =>
+        @<p>@L["Watches everything you have no bot or position in. It buys when a price closes higher than in the past 55 trading days, and sells at {0} profit or at {0} loss.", Format.PercentShort(Snapshot.SellAt)]</p>;
+
+    private RenderFragment Terms =>
+        @<p class="muted">@L["It puts up to 5% of your account into one thing. It decides once a day whether to buy and trades little, because every order costs money. In a test on past prices it did not earn more than simply holding everything, but its falls were smaller. If you stop it, what it bought stays yours and nobody watches it anymore."]</p>;
+
+    private async Task Switch()
+    {
+        if (_busy) return;
+        (_busy, _error) = (true, null);
+        try { await Engine.SetTraderAsync(!Snapshot.Trader); }
+        catch (OrderRejectedException e) { _error = L[e.Template, e.Values]; }
+        finally { _busy = false; }
+    }
+}

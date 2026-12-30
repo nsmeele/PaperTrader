@@ -1,0 +1,44 @@
+@* One gauge for everything: the dot is the price now, and the middle is what was paid, or the price a bot buys at.
+   Only a picture; the amounts are in the text around it. *@
+@using System.Globalization
+
+@if (View is { Quote: { } quote, Position: { } position })
+{
+    var low = View.StopLossPrice ?? position.AveragePrice * (1 - View.SellAt);
+    var high = View.TakeProfitPrice ?? position.AveragePrice * (1 + View.SellAt);
+    var track = PriceTrack.Held(quote.Price, position.AveragePrice, low, high);
+    <div class="gauge @(track.Now < track.Middle ? "loss" : "gain")" aria-hidden="true">
+        @Scale(track)
+        @if (Prices)
+        {
+            <div class="prices"><span>@Format.PriceRough(low)</span><span>@Format.PriceRough(position.AveragePrice)</span><span>@Format.PriceRough(high)</span></div>
+        }
+    </div>
+}
+else if (View is { Quote: { } now, Trigger: { } trigger })
+{
+    <div class="gauge buying" aria-hidden="true">
+        @Scale(PriceTrack.Buying(now.Price, (decimal)trigger.Price))
+        @if (Prices)
+        {
+            <div class="prices"><span></span><span>@Format.PriceRough((decimal)trigger.Price)</span><span></span></div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public required InstrumentView View { get; set; }
+
+    /// <summary>Whether to write the prices below the ends and the middle.</summary>
+    [Parameter] public bool Prices { get; set; }
+
+    private static RenderFragment Scale(PriceTrack track) =>
+        @<div class="scale">
+            <span class="fill" style="left:@Css(track.FillStart);width:@Css(track.FillLength)"></span>
+            <span class="middle" style="left:@Css(track.Middle)"></span>
+            <span class="now" style="left:@Css(track.Now)"></span>
+        </div>;
+
+    // CSS needs a decimal point, also when the visitor reads Dutch.
+    private static string Css(double percent) => percent.ToString("0.##", CultureInfo.InvariantCulture) + "%";
+}

@@ -2,7 +2,11 @@
 @using System.Globalization
 @inject TradingEngine Engine
 
-@{ var chosen = View; }
+@{
+    var chosen = View;
+    var ownBot = chosen.ByTrader ? null : chosen.Bot;
+    var room = Math.Floor(chosen.MaxBuy);
+}
 
 <aside class="trade" aria-label="@L["Trade"]">
     <div role="status">
@@ -17,9 +21,13 @@
         <p class="message">@(chosen.Quote is null ? L["Waiting for the first price. You can trade once it arrives."] : L["The exchange is probably closed now. Shares and funds trade on weekdays during the day; crypto trades day and night."])</p>
     }
 
-    @if (chosen.Bot is null)
+    @* First what you can do now: without room to buy more, that is selling. *@
+    @if (chosen.Position is not null && (chosen.ByTrader || ownBot is not null || room < 1))
     {
-        var room = Math.Floor(chosen.MaxBuy);
+        @SellAll
+    }
+    @if (ownBot is null && !(chosen is { ByTrader: true, Position: not null }))
+    {
         <section>
             <h2>@(chosen.Position is null ? L["Buy"] : L["Buy more"])</h2>
             @if (room < 1)
@@ -45,47 +53,40 @@
                 </form>
             }
         </section>
-    }
-
-    @if (chosen.Position is not null)
-    {
-        <section>
-            <h2>@L["Sell"]</h2>
-            <p class="muted">@L["You sell everything you have of it, now worth {0}.", Format.Euro(chosen.Value)]</p>
-            <button disabled="@(!chosen.CanTrade || _busy)" @onclick="Sell">@L["Sell all"]</button>
-        </section>
+        @if (chosen.Position is not null && room >= 1)
+        {
+            @SellAll
+        }
     }
 
     <section>
-        <details open="@(chosen.Bot is not null)">
-            <summary>@(chosen.Bot is null ? L["Let a bot do it for me"] : L["A bot is trading this for you"])</summary>
+        <details open="@(ownBot is not null)">
+            <summary>@(ownBot is null ? L["Let a bot do it for me"] : L["A bot is trading this for you"])</summary>
             <form @onsubmit="StartBot">
-                @if (chosen.Bot is null)
+                @if (ownBot is null)
                 {
-                    <p class="muted">@L["A bot buys and sells by a fixed rule while this app is running. It uses up to 25% of your account and sells if it's down 10%."]</p>
+                    <p class="muted">@L["A bot buys and sells for you while this app is running. It uses up to 25% of your account."]</p>
                 }
                 <label class="field">
-                    <span>@L["Rule"]</span>
+                    <span>@L["When to buy"]</span>
                     <select value="@Strategy(chosen)" @onchange="e => _strategy = (string)e.Value!">
-                        @foreach (var name in BotChoices(chosen.Bot))
+                        @foreach (var name in BotChoices(ownBot))
                         {
                             <option value="@name">@BotText.Label(L, name)</option>
                         }
                     </select>
                 </label>
                 <p class="muted">@(StrategyCatalog.FamilyOf(Strategy(chosen)) is { } family ? L[family.Description] : "")</p>
-                <label class="check"><input type="checkbox" checked="@Exits(chosen).TakeProfit" @onchange="e => _takeProfit = (bool)e.Value!" /> @L["Lock in profit: sell when it's up 8%"]</label>
-                <label class="check"><input type="checkbox" checked="@Exits(chosen).TrailingStop" @onchange="e => _trailingStop = (bool)e.Value!" /> @L["Protect gains: sell when it falls 5% from its highest price"]</label>
-                <p class="muted">@L["The bot checks these at every new price, so also in the middle of a day. After such a sale it waits for a new moment to buy."]</p>
+                <p>@L["It sells everything at {0} profit or at {0} loss, whichever comes first. It checks this at every new price.", Format.PercentShort(Snapshot.SellAt)] <a href="bots">@L["Change this for all bots"]</a></p>
                 <div class="buttons">
-                    @if (chosen.Bot is null)
+                    @if (ownBot is null)
                     {
                         <button disabled="@_busy">@L["Start bot"]</button>
                     }
                     else
                     {
                         <button type="button" disabled="@_busy" @onclick="StopBot">@L["Stop bot"]</button>
-                        @if (Strategy(chosen) != chosen.Bot || Exits(chosen) != chosen.Exits)
+                        @if (Strategy(chosen) != ownBot)
                         {
                             <button disabled="@_busy">@L["Save changes"]</button>
                         }
@@ -107,17 +108,25 @@
     private string Symbol => View.Instrument.Symbol;
     private decimal _amount = 1000;
     private string? _strategy;
-    private bool? _takeProfit, _trailingStop;
     private Notice? _notice;
     private bool _busy;
+
+    private RenderFragment SellAll =>
+        @<section>
+            <h2>@L["Sell"]</h2>
+            @if (View.ByTrader)
+            {
+                <p>@L["The day trader bought this and sells it by itself. You can also sell it here."] <a href="bots">@L["See what it is doing"]</a></p>
+            }
+            <p class="muted">@L["You sell everything you have of it, now worth {0}.", Format.Euro(View.Value)]</p>
+            <button disabled="@(!View.CanTrade || _busy)" @onclick="Sell">@L["Sell all"]</button>
+        </section>;
 
     private void SetAmount(object? value) =>
         _amount = decimal.TryParse(value as string, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) ? amount : 0;
 
     private string Strategy(InstrumentView i) =>
-        _strategy ?? i.Bot ?? StrategyCatalog.All[0].Default.Name;
-
-    private BotExits Exits(InstrumentView i) => new(_takeProfit ?? i.Exits.TakeProfit, _trailingStop ?? i.Exits.TrailingStop);
+        _strategy ?? (i.ByTrader ? null : i.Bot) ?? StrategyCatalog.All[0].Default.Name;
 
     private static IEnumerable<string> BotChoices(string? current)
     {
@@ -146,8 +155,8 @@
     {
         var symbol = Symbol;
         var view = Engine.Snapshot!.Instruments.First(i => i.Instrument.Symbol == symbol);
-        var (strategy, exits) = (Strategy(view), Exits(view));
-        return Run(() => Engine.SetBotAsync(symbol, strategy, exits), () => L["The bot is running: {0}.", BotText.Label(L, strategy)]);
+        var strategy = Strategy(view);
+        return Run(() => Engine.SetBotAsync(symbol, strategy), () => L["The bot is running: {0}.", BotText.Label(L, strategy)]);
     }
 
     private Task StopBot()

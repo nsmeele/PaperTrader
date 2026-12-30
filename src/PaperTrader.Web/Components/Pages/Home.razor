@@ -11,16 +11,22 @@
 else
 {
     var result = s.Value - TradingEngine.StartCapital;
-    var owned = s.Instruments.Where(i => i.Position is not null).ToList();
-    var bots = s.Instruments.Where(i => i.Bot is not null).ToList();
+    // The largest profit first, the largest loss last.
+    var owned = s.Instruments.Where(i => i.Position is not null).OrderByDescending(i => i.Profit).ToList();
+    // Said once above the list when it goes for everything.
+    var allByBots = owned.Count > 1 && owned.All(i => i.Bot is not null);
+    var fresh = s.Fills.Count == 0 && owned.Count == 0 && s.Instruments.All(i => !i.InBotHands) && !s.Trader;
+    var bots = s.Instruments.Where(i => i.InBotHands).ToList();
+    var waiting = bots.Where(i => i.Position is null).ToList();
 
-    <section class="hero account">
+    <section class="hero panel account">
         <div>
             <h1>@L["Your account"]</h1>
             <p class="worth">@Format.Euro(s.Value)</p>
             <dl class="gains">
                 <div><dt>@L["Since the start"]</dt><dd class="@Format.Tone(result)">@Format.EuroSigned(result) <span>(@Format.PercentSigned((double)(result / TradingEngine.StartCapital)))</span></dd></div>
                 <div><dt>@L["Today"]</dt><dd class="@Format.Tone(s.DayProfit)">@Format.EuroSigned(s.DayProfit)</dd></div>
+                <div><dt>@L["Cash"]</dt><dd>@Format.Euro(s.Cash)</dd></div>
             </dl>
         </div>
         @if (s.Values.Count > 1)
@@ -39,7 +45,7 @@ else
         <p class="message" role="status">@L["The account is down 5% or more today, so there will be no more buying until tomorrow. You can still sell."]</p>
     }
 
-    @if (s.Fills.Count == 0 && owned.Count == 0 && bots.Count == 0)
+    @if (fresh)
     {
         <section class="start">
             <h2>@L["Make your first trade"]</h2>
@@ -52,67 +58,64 @@ else
         </section>
     }
 
-    <section>
-        <header class="heading">
-            <h2>@L["What you own"]</h2>
+    @if (!fresh)
+    {
+        <section>
+            <header class="heading">
+                <h2>@L["What you own"]</h2>
+                <a href="market">@(owned.Count > 0 ? L["Buy something else"] : L["See what you can buy"])</a>
+            </header>
             @if (owned.Count > 0)
             {
-                <a href="market">@L["Buy something else"]</a>
-            }
-        </header>
-        <div class="split">
-            @foreach (var i in owned)
-            {
-                <a @key="i.Instrument.Symbol" class="@Kinds.Css(i.Instrument.Group)" href="market/@i.Instrument.Symbol" style="flex-grow:@Weight(i.Value)" title="@i.Instrument.Name, @Share(i.Value, s.Value)">
-                    <span class="text">@i.Instrument.Name<small>@Share(i.Value, s.Value)</small></span>
-                </a>
-            }
-            @if (s.Cash >= 0.01m)
-            {
-                <div @key="@("cash")" class="cash" style="flex-grow:@Weight(s.Cash)">
-                    <span class="text">@L["Cash"]<small>@Share(s.Cash, s.Value)</small></span>
+                <div class="board holdings">
+                    <p class="explain">@L["The dot is the price now, the middle is what you paid. Right of the middle is profit, left is loss."] @(allByBots ? L["A bot watches all of these and sells them for you."] : "")</p>
+                    <div class="lane top" aria-hidden="true">
+                        <div class="play"><span>@L["{0} lower", Format.PercentShort(s.SellAt)]</span><span>@L["Paid"]</span><span>@L["{0} higher", Format.PercentShort(s.SellAt)]</span></div>
+                        <div class="togo">@L["Worth now"]</div>
+                        <div class="result">@L["Profit"]</div>
+                    </div>
+                    <ul>
+                        @foreach (var i in owned)
+                        {
+                            <li @key="i.Instrument.Symbol" class="lane">
+                                <div class="who">
+                                    <a class="pick" href="market/@i.Instrument.Symbol"><i class="dot @Kinds.Css(i.Instrument.Group)"></i>@i.Instrument.Name</a>
+                                    @if (i.Bot is not null && !allByBots)
+                                    {
+                                        <span class="tag">@L["Bot on"]</span>
+                                    }
+                                </div>
+                                <div class="play"><PriceGauge View="i" /></div>
+                                <div class="togo"><strong>@Format.Euro(i.Value)</strong><small class="narrow">@L["Worth now"]</small></div>
+                                <div class="result"><strong class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit)</strong><small class="@Format.Tone(i.Profit)">@Format.PercentSigned(i.ProfitShare)</small></div>
+                            </li>
+                        }
+                    </ul>
                 </div>
+                <div class="split" aria-hidden="true">
+                    @foreach (var group in owned.GroupBy(i => i.Instrument.Group))
+                    {
+                        <span @key="group.Key" class="@Kinds.Css(group.Key)" style="flex-grow:@Weight(group.Sum(i => i.Value))"></span>
+                    }
+                    @if (s.Cash >= 0.01m)
+                    {
+                        <span @key="@("cash")" class="cash" style="flex-grow:@Weight(s.Cash)"></span>
+                    }
+                </div>
+                <ul class="shares">
+                    @foreach (var group in owned.GroupBy(i => i.Instrument.Group))
+                    {
+                        <li @key="group.Key"><i class="dot @Kinds.Css(group.Key)"></i>@L[group.Key] <strong>@Share(group.Sum(i => i.Value), s.Value)</strong></li>
+                    }
+                    <li @key="@("cash")"><i class="dot cash"></i>@L["Cash"] <strong>@Format.Euro(s.Cash)</strong></li>
+                </ul>
             }
-        </div>
-        <p class="under muted">@L["The whole bar is your account. To spread your risk, you can put up to 25% of it into one thing."]</p>
-        <table class="holdings">
-            <thead>
-                <tr><th>@L["Name"]</th><th class="n wide">@L["Quantity"]</th><th class="n">@L["Worth now"]</th><th class="n wide">@L["Paid"]</th><th class="n">@L["Profit"]</th><th class="n wide">@L["Today"]</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var i in owned)
-                {
-                    var symbol = i.Instrument.Symbol;
-                    <tr @key="symbol">
-                        <td>
-                            <span class="what">
-                                <i class="dot @Kinds.Css(i.Instrument.Group)"></i><a class="pick" href="market/@symbol">@i.Instrument.Name</a>
-                                <span class="kind">@L[i.Instrument.Group]</span>
-                                @if (i.Bot is not null)
-                                {
-                                    <span class="tag">@L["Bot on"]</span>
-                                }
-                            </span>
-                            <small class="narrow">@L["{0} units", Format.QuantityRough(i.Position!.Quantity)]</small>
-                        </td>
-                        <td class="n wide">@Format.QuantityRough(i.Position!.Quantity)@if (i.Quote is { } q) { <small>@L["{0} each", Format.Price(q.Price)]</small> }</td>
-                        <td class="n"><strong>@Format.Euro(i.Value)</strong><small>@L["{0} of your account", Share(i.Value, s.Value)]</small></td>
-                        <td class="n wide">@Format.Euro(i.Paid)</td>
-                        <td class="n @Format.Tone(i.Profit)"><strong>@Format.EuroSigned(i.Profit)</strong><small class="@Format.Tone(i.Profit)">@Format.PercentSigned(i.ProfitShare)</small></td>
-                        <td class="n wide @Format.Tone(i.DayChange ?? 0)">@(i.DayChange is { } d ? Format.PercentSigned((double)d) : "–")</td>
-                    </tr>
-                }
-                <tr class="free">
-                    <td>
-                        <span class="what"><i class="dot cash"></i><strong>@L["Cash"]</strong></span>
-                    </td>
-                    <td class="wide"></td>
-                    <td class="n"><strong>@Format.Euro(s.Cash)</strong><small>@L["{0} of your account", Share(s.Cash, s.Value)]</small></td>
-                    <td class="wide"></td><td></td><td class="wide"></td>
-                </tr>
-            </tbody>
-        </table>
-    </section>
+            else
+            {
+                <p class="muted">@L["You own nothing right now."]</p>
+            }
+        </section>
+    }
 
     <div class="pair">
         <section>
@@ -120,17 +123,21 @@ else
                 <h2>@L["Your bots"]</h2>
                 <a href="bots">@L["What they are doing"]</a>
             </header>
-            @if (bots.Count == 0)
+            @if (s.Trader)
+            {
+                <p>@L["The day trader is on and holds {0} things.", bots.Count(i => i.ByTrader)]</p>
+            }
+            @if (bots.Count == 0 && !s.Trader)
             {
                 <p class="muted">@L["No bots yet. A bot buys and sells for you by a fixed rule."]</p>
             }
-            else
+            else if (waiting.Count > 0)
             {
-                <ul class="recent">
-                    @foreach (var i in bots)
+                <ul class="lines">
+                    @foreach (var i in waiting)
                     {
                         <li @key="i.Instrument.Symbol">
-                            <span><a class="pick" href="market/@i.Instrument.Symbol">@i.Instrument.Name</a><small>@(i.Trigger is { } t ? BotText.TriggerPrice(L, t, i.Position is not null) : BotText.Status(L, i.BotStatus))</small></span>
+                            <span><a class="pick" href="market/@i.Instrument.Symbol">@i.Instrument.Name</a><small>@BotText.Plan(L, i)</small></span>
                         </li>
                     }
                 </ul>
@@ -145,7 +152,7 @@ else
             }
             else
             {
-                <OrderList Fills="@([.. s.Fills.Take(5)])" />
+                <Timeline Lines="Timeline.Of(L, s.Fills.Take(5))" Named />
             }
         </section>
     </div>
@@ -179,7 +186,7 @@ else
     <section class="reset">
         @if (_confirmReset)
         {
-            <span>@L["This clears all positions, bots and orders. You can't undo it."]</span>
+            <span>@L["This clears all positions, bots and orders. You can't undo it. The results of finished trades are kept, to train bots on later."]</span>
             <button class="danger" disabled="@_busy" @onclick="Reset">@L["Clear everything"]</button>
             <button @onclick="() => _confirmReset = false">@L["Cancel"]</button>
         }

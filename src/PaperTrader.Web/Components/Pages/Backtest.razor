@@ -39,11 +39,7 @@
         </div>
     </fieldset>
     <div class="run">
-        <div>
-            <label class="check"><input type="checkbox" @bind="_stopLoss" /> @L["Limit losses: sell when it's down 10%"]</label>
-            <label class="check"><input type="checkbox" @bind="_takeProfit" /> @L["Lock in profit: sell when it's up 8%"]</label>
-            <label class="check"><input type="checkbox" @bind="_trailingStop" /> @L["Protect gains: sell when it falls 5% from its highest price"]</label>
-        </div>
+        <p>@L["The rule decides when to buy. Selling happens at {0} profit or at {0} loss, just like the bots do.", Format.PercentShort(SellAt)]</p>
         <button class="primary" disabled="@_busy">@(_busy ? L["Running…"] : L["Run test"])</button>
     </div>
 </form>
@@ -68,6 +64,15 @@
             <div><dt>@L["Buying once and keeping it"]</dt><dd>@Format.EuroShort(r.Outcome.UnseenBuyAndHold.Curve[^1].Equity)</dd></div>
         </dl>
         <p class="muted">@L["What {0} invested on {1} would be worth now.", Format.EuroShort(10_000), Format.Date(r.Outcome.SplitDate)]</p>
+        <div class="act">
+            <button class="@(r.Outcome.BeatsBuyAndHold ? "primary" : "")" disabled="@_busy" @onclick="UseAsBot">@L["Let a bot follow this rule for {0}", r.Fund]</button>
+            <div role="status">
+                @if (_started is not null)
+                {
+                    <p class="message good">@_started <a href="bots">@L["See what it is doing"]</a></p>
+                }
+            </div>
+        </div>
         <LineChart Label="@L["Value over time"]"
                    Series="@([LineChart.Equity(L["Following the rule"], r.Outcome.Unseen), LineChart.Equity(L["Keeping it"], r.Outcome.UnseenBuyAndHold)])" />
         <details class="figures">
@@ -87,38 +92,29 @@
         {
             <p class="muted">@L["This rule was tested on hourly prices. Those go back about two years, so the result says less than a test over ten years."]</p>
         }
-        @if (r.Exits != default)
-        {
-            <p class="muted">@L["Selling in between is an estimate: the test only knows the highest and lowest price of each day or hour, not which came first."]</p>
-        }
+        <p class="muted">@L["Selling is an estimate: the test only knows the highest and lowest price of each day or hour, not which came first."]</p>
         <p class="muted">@L["Costs: 0.1% per order plus 0.05% slippage. The last row is flattering, because the version was chosen on that period."]</p>
         </details>
-        <button class="primary" disabled="@_busy" @onclick="UseAsBot">@L["Let a bot follow this rule for {0}", r.Fund]</button>
-        <div role="status">
-            @if (_started is not null)
-            {
-                <p class="message good">@_started <a href="bots">@L["See what it is doing"]</a></p>
-            }
-        </div>
     </section>
 }
 
 @code {
-    private sealed record Shown(string Symbol, string Fund, OptimisationResult Outcome, bool Hourly, BotExits Exits);
+    private sealed record Shown(string Symbol, string Fund, OptimisationResult Outcome, bool Hourly);
 
     private readonly CancellationTokenSource _stop = new();
     private string _symbol = Instrument.All[0].Symbol;
     private string _family = StrategyCatalog.All[0].Id;
-    private bool _stopLoss = true, _takeProfit, _trailingStop, _busy;
+    private bool _busy;
     private string? _message, _started;
     private string _running = Instrument.All[0].Symbol;
     private Shown? _result;
 
+    private decimal SellAt => Engine.Snapshot?.SellAt ?? new RiskLimits().SellAt;
+
     private async Task Start()
     {
         (_busy, _message, _started, _result, _running) = (true, null, null, null, _symbol);
-        var (symbol, family, options) = (_symbol, StrategyCatalog.Get(_family), BacktestOptions.With(_stopLoss, _takeProfit, _trailingStop));
-        var exits = new BotExits(_takeProfit, _trailingStop);
+        var (symbol, family, sellAt) = (_symbol, StrategyCatalog.Get(_family), SellAt);
         try
         {
             var candles = await (family.Hourly ? History.GetHoursAsync(symbol, _stop.Token) : History.GetAsync(symbol, _stop.Token));
@@ -127,8 +123,8 @@
                 _message = L["There is too little price history for a meaningful test (less than about three years)."];
                 return;
             }
-            var outcome = await Task.Run(() => Optimiser.Run(candles, family, options, cancellationToken: _stop.Token), _stop.Token);
-            _result = new Shown(symbol, Instrument.Get(symbol).Name, outcome, family.Hourly, exits);
+            var outcome = await Task.Run(() => Optimiser.Run(candles, family, BacktestOptions.LikeBots(sellAt), cancellationToken: _stop.Token), _stop.Token);
+            _result = new Shown(symbol, Instrument.Get(symbol).Name, outcome, family.Hourly);
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
         catch (Exception e)
@@ -144,7 +140,7 @@
         (_message, _started) = (null, null);
         try
         {
-            await Engine.SetBotAsync(_result!.Symbol, _result.Outcome.Best.Name, _result.Exits);
+            await Engine.SetBotAsync(_result!.Symbol, _result.Outcome.Best.Name);
             _started = L["The bot is running for {0}.", _result.Fund];
         }
         catch (OrderRejectedException e) { _message = L[e.Template, e.Values]; }

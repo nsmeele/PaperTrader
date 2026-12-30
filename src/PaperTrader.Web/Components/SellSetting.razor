@@ -1,0 +1,38 @@
+@* One choice for all bots: the profit and the loss at which they sell. *@
+@inject TradingEngine Engine
+
+<section class="team">
+    <header class="heading">
+        <h2>@L["When the bots sell"]</h2>
+        <div class="chips" role="group" aria-label="@L["Sell at this profit or loss"]">
+            @foreach (var choice in TradingEngine.SellChoices)
+            {
+                <button aria-pressed="@(choice == Snapshot.SellAt ? "true" : "false")" disabled="@_busy" @onclick="() => Pick(choice)">@Format.PercentShort(choice)</button>
+            }
+        </div>
+    </header>
+    <p>@L["All bots sell at {0} profit or at {0} loss, whichever comes first. A change counts right away, also for what they hold now.", Format.PercentShort(Snapshot.SellAt)]</p>
+    <p class="muted">@L["A smaller percentage means selling sooner, with smaller amounts. Buying and selling together cost about 0.3%, so at 1% nearly a third of your profit goes to costs."]</p>
+    <div role="status">
+        @if (_error is not null)
+        {
+            <p class="message bad">@_error</p>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public required EngineSnapshot Snapshot { get; set; }
+
+    private string? _error;
+    private bool _busy;
+
+    private async Task Pick(decimal choice)
+    {
+        if (_busy) return;
+        (_busy, _error) = (true, null);
+        try { await Engine.SetSellAtAsync(choice); }
+        catch (OrderRejectedException e) { _error = L[e.Template, e.Values]; }
+        finally { _busy = false; }
+    }
+}

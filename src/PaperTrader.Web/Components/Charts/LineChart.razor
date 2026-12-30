@@ -64,7 +64,7 @@
     [Parameter] public double? Baseline { get; set; }
     [Parameter] public string BaselineLabel { get; set; } = "";
 
-    /// <summary>Fills the gap between a single series and the reference line.</summary>
+    /// <summary>Fills everything below a single series, like water.</summary>
     [Parameter] public bool Fill { get; set; }
 
     /// <summary>For the price of one unit, which can be far below a euro.</summary>
@@ -93,7 +93,7 @@
         double X(DateTime t) => (t - start).TotalSeconds / span;
 
         _paths = [.. Series.Select(s => "M" + string.Join("L", s.Points.Select(p => $"{N(X(p.Time) * W)} {N(Y(p.Value))}")))];
-        _area = Fill && Baseline is { } level && Series.Count == 1 ? $"{_paths[0]}L{N(W)} {N(Y(level))}L0 {N(Y(level))}Z" : null;
+        _area = Fill && Series.Count == 1 ? $"{_paths[0]}L{N(W)} {N(H)}L0 {N(H)}Z" : null;
         _labelPlace = Baseline is { } line ? LabelPlace(line, X) : "";
         var culture = Format.Culture;
         _first = times[0].Time.ToString(DateFormat, culture);

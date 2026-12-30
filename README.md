@@ -20,15 +20,17 @@ Run the tests with `dotnet test`.
 
 ## What's inside
 
-**Portfolio** shows what you have: the value of your account over time, and for each holding what it is worth now, what you paid and your profit. One bar shows how your money is spread. Click a holding for its own page, with the price over time, your orders, and everything to buy, sell or hand it to a bot.
+**Portfolio** shows what you have: the value of your account over time, and for each holding what it is worth now and your profit. One bar shows how your money is spread, and a gauge per holding shows whether you are above or below what you paid. Click a holding for its own page, with the price over time, your orders, and everything to buy, sell or hand it to a bot.
 
 **Buy** lists everything on offer, with a search box and a filter per kind. Trade by hand, or hand an instrument over to a bot.
 
 **Bots** shows, for each bot, the numbers it looks at, what it is waiting for, and a logbook of what it did and why.
 
+The **day trader** on the same page is one switch for everything at once: it watches all instruments you have no bot or position in, and decides for itself what to buy, by which rule, and when to sell.
+
 **Test** puts a strategy through its paces. It tries every variant on the first 70% of the price history, picks the best, then judges it on the remaining 30%, which played no part in the choice. The result sits next to plain buy and hold, which is often harder to beat than you'd think.
 
-Day trading is tested on hourly prices, which go back about two years.
+**Small dip** and **Best rule of the hour** are tested on hourly prices, which go back about two years.
 
 The [results page](https://nsmeele.github.io/PaperTrader/) runs that same backtest for every instrument and every strategy that decides once a day. GitHub Actions rebuilds it each week; to make one yourself, run:
 
@@ -44,14 +46,31 @@ To add a language, put it in `Languages.All` in `Web/Texts.cs` and copy `Texts.n
 
 ## How the bots behave
 
-- They decide on completed days only, then trade at the next fresh price. The backtest works the same way, at the next day's opening price. **Day trading** is the exception: it decides on completed hours.
-- **Best rule of the day** picks its rule anew after every completed day: the daily rule that would have earned most over the last 120 days, costs included. If none made a profit, it buys nothing and sells what it holds. The logbook shows each switch.
+- **The rule only decides when to buy.** Every bot sells everything at a fixed profit or an equally large loss, whichever comes first. That is 10% unless you pick another percentage on the Bots page, from 1% to 20%, for all bots at once. There are no other reasons to sell.
+- They decide to buy on completed days only, then trade at the next fresh price. The profit and loss are checked at every new price. The backtest works the same way, at the next day's opening price. **Small dip** and **Best rule of the hour** are the exceptions: they decide on completed hours.
+- **Best rule of the day** picks its rule anew after every completed day: the daily rule that would have earned most over the last 120 days, costs included. If none made a profit, it buys nothing. The logbook shows each switch. **Best rule of the hour** does the same with hourly rules over the last 120 hours.
+- The **day trader** buys with the Breakout 55 rule on daily prices, on every instrument without a bot or position of yours. It puts at most 5% of the account into each, and sells like any other bot. Stop it and its positions stay, unwatched.
 - They put no more than 25% of the account into a single instrument. The same cap applies when you buy by hand.
-- They sell once a position is down 10%, and won't buy back in until the buy signal has gone away and returned. Selling a bot's position yourself has the same effect.
-- Two extra reasons to sell can be switched on per bot: at 8% profit, and at a 5% fall from the highest price while holding. Like the stop-loss, they are checked at every new price and block buying back in until the signal has reset.
+- After a sale they won't buy back in until the buy signal has gone away and returned. Selling a bot's position yourself has the same effect.
 - If the account is down 5% on the day, all buying stops, yours included.
 
-The 10% stop-loss only covers instruments run by a bot. Positions you manage yourself are yours to watch.
+These limits only cover instruments run by a bot. Positions you manage yourself are yours to watch.
+
+## What past prices say
+
+Each buying rule, with selling at 10% profit or 10% loss, on the daily prices of all 25 instruments. The figures are averages per instrument, costs included, up to December 2026:
+
+| | Last 2 years | Last 10 years |
+|---|---|---|
+| Trend following | +6% | +16% |
+| Buying the dip | −3% | +16% |
+| Breakout (day trader) | +1% | +83% |
+| Riding the rise | +6% | +16% |
+| Cheaper than usual | −3% | +21% |
+| Several falls in a row | +8% | +125% |
+| Holding everything | +6% | +879% |
+
+So no bot is proven to earn money. Selling at 10% profit is easy to follow, but it also means missing the rare big winners: the ten-year figure for holding comes mostly from a few cryptocurrencies.
 
 ## Under the bonnet
 
@@ -60,9 +79,12 @@ The 10% stop-loss only covers instruments run by a bot. Positions you manage you
 | `PaperTrader.Core` | Strategies, backtester and portfolio, with no external dependencies |
 | `Web/Market` | Polls Yahoo Finance every minute for shares and ETFs, and streams crypto from Coinbase over a WebSocket |
 | `Web/Trading/TradingEngine` | Sole owner of the account. Prices and orders queue up in a `Channel` and are handled one at a time, so there are no locks |
+| `Web/Trading/Signals` | Keeps the price history and tells what a strategy makes of it |
 | `Web/Trading/AccountStore` | Saves everything to SQLite in `src/PaperTrader.Web/data/papertrader.db` |
 | `Web/Components` | The Blazor Server front end |
 | `Web/Report` | Builds the static results page from the same components |
+
+Every sale also adds a row to the `Trades` table: when and for how much it was bought and sold, by which rule, on which numbers, and why it was sold. It is meant for training bots later, and stays when you start again with a fresh account.
 
 The database is created on first run. There are no migrations, so if you change the data model, delete the file and start afresh.
 

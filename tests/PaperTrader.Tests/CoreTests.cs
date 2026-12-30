@@ -22,41 +22,49 @@ public class IndicatorTests
     }
 
     [Fact]
-    public void Breakout_enters_on_new_high_and_leaves_on_new_low()
+    public void Breakout_buys_on_a_new_high()
     {
-        var s = new Breakout(3, 2);
-        Assert.True(s.WantsLong([1, 2, 3, 4], false));
-        Assert.False(s.WantsLong([1, 2, 3, 3], false));
-        Assert.True(s.WantsLong([1, 2, 3, 2], true));
-        Assert.False(s.WantsLong([1, 2, 3, 1], true));
+        var s = new Breakout(3);
+        Assert.True(s.WantsToBuy([1, 2, 3, 4]));
+        Assert.False(s.WantsToBuy([1, 2, 3, 3]));
     }
 
     [Fact]
     public void Momentum_compares_the_price_with_a_number_of_days_ago()
     {
         var s = new Momentum(2);
-        Assert.True(s.WantsLong([9, 2, 1, 3], false));
-        Assert.False(s.WantsLong([1, 3, 1, 3], true));
+        Assert.True(s.WantsToBuy([9, 2, 1, 3]));
+        Assert.False(s.WantsToBuy([1, 3, 1, 3]));
     }
 
     [Fact]
-    public void Below_average_buys_well_below_the_average_and_sells_at_the_average()
+    public void Below_average_buys_well_below_the_average()
     {
         var s = new BelowAverage(4, 10);
-        Assert.False(s.WantsLong([100, 100, 100, 90], false)); // 7.7% below the average of 97.5
-        Assert.True(s.WantsLong([100, 100, 100, 80], false));
-        Assert.True(s.WantsLong([100, 100, 100, 90], true));
-        Assert.False(s.WantsLong([90, 90, 90, 90], true));
+        Assert.False(s.WantsToBuy([100, 100, 100, 90])); // 7.7% below the average of 97.5
+        Assert.True(s.WantsToBuy([100, 100, 100, 80]));
     }
 
     [Fact]
-    public void Streak_buys_after_falls_in_a_row_and_sells_after_rises_in_a_row()
+    public void Streak_buys_after_falls_in_a_row()
     {
-        var s = new Streak(3, 2);
-        Assert.True(s.WantsLong([4, 3, 2, 1], false));
-        Assert.False(s.WantsLong([4, 3, 3, 2], false)); // an unchanged day breaks the streak
-        Assert.True(s.WantsLong([4, 3, 2, 3], true));
-        Assert.False(s.WantsLong([4, 2, 3, 4], true));
+        var s = new Streak(3);
+        Assert.True(s.WantsToBuy([4, 3, 2, 1]));
+        Assert.False(s.WantsToBuy([4, 3, 3, 2])); // an unchanged day breaks the streak
+    }
+
+    [Theory]
+    [InlineData("Breakout 55/20", "Breakout 55")]
+    [InlineData("Hourly: Breakout 20/10", "Hourly: Breakout 20")]
+    [InlineData("Streak 3/2", "Streak 3")]
+    [InlineData("RSI 14 (30/55)", "RSI 14 (30)")]
+    [InlineData("Hourly: RSI 14 (30/55)", "Hourly: RSI 14 (30)")]
+    [InlineData("Moving averages 50/200", "Moving averages 50/200")]
+    [InlineData("Below average 50 (5%)", "Below average 50 (5%)")]
+    public void Names_from_before_rules_only_bought_still_lead_to_the_rule(string stored, string current)
+    {
+        Assert.Equal(current, StrategyCatalog.Find(stored)!.Name);
+        Assert.NotNull(StrategyCatalog.FamilyOf(stored));
     }
 
     [Fact]
@@ -64,13 +72,22 @@ public class IndicatorTests
     {
         var best = new BestRule(60);
         double[] rising = [.. Enumerable.Range(0, 300).Select(i => 100 * Math.Pow(1.01, i))];
-        Assert.IsType<MovingAverageCross>(best.Choose(rising)); // the first of the rules that held on all the way
-        Assert.True(best.WantsLong(rising, false));
+        Assert.IsType<MovingAverageCross>(best.Choose(rising).Strategy); // the first of the rules that bought
+        Assert.True(best.WantsToBuy(rising));
 
-        // Sharp falls that recover at once: only buying after a few falling days pays.
+        // Sharp falls that recover at once, on the way up: only buying after a few falling days pays.
         double[] pattern = [100, 97, 94, 91, 96];
-        double[] waves = [.. Enumerable.Range(0, 300).Select(i => pattern[i % 5])];
-        Assert.IsType<Streak>(best.Choose(waves));
+        double[] waves = [.. Enumerable.Range(0, 300).Select(i => pattern[i % 5] * Math.Pow(1.004, i))];
+        Assert.IsType<Streak>(best.Choose(waves).Strategy);
+    }
+
+    [Fact]
+    public void Best_rule_compares_results_with_the_profit_and_loss_the_bots_sell_at()
+    {
+        double[] rising = [.. Enumerable.Range(0, 300).Select(i => 100 * Math.Pow(1.01, i))];
+        IStrategy best = new BestRule(60);
+        Assert.InRange(best.SellingAt(0.05).Choose(rising).Growth, 1.04, 1.07);
+        Assert.InRange(best.SellingAt(0.20).Choose(rising).Growth, 1.19, 1.22);
     }
 
     [Fact]
@@ -78,8 +95,20 @@ public class IndicatorTests
     {
         double[] falling = [.. Enumerable.Range(0, 300).Select(i => 100 * Math.Pow(0.99, i))];
         var best = new BestRule(60);
-        Assert.IsType<StayOut>(best.Choose(falling));
-        Assert.False(best.WantsLong(falling, true));
+        Assert.IsType<StayOut>(best.Choose(falling).Strategy);
+        Assert.False(best.WantsToBuy(falling));
+    }
+
+    [Fact]
+    public void Best_hourly_rule_picks_from_the_hourly_rules_and_says_what_they_earned()
+    {
+        var best = new BestRule(60, Hourly: true);
+        double[] rising = [.. Enumerable.Range(0, best.Warmup).Select(i => 100 * Math.Pow(1.01, i))];
+        var choice = best.Choose(rising);
+        Assert.True(choice.Strategy.Hourly);
+        Assert.InRange(choice.Growth, 1.09, 1.12); // sold at 10% profit, and the signal never dropped
+        Assert.All(StrategyCatalog.PickableHourly, s => Assert.Equal(s, StrategyCatalog.Find(s.Name)));
+        Assert.All(StrategyCatalog.PickableHourly, s => Assert.NotNull(StrategyCatalog.FamilyOf(s.Name)));
     }
 
     [Fact]
@@ -101,7 +130,7 @@ public class BacktesterTests
     {
         public string Name => "test";
         public int Warmup => 1;
-        public bool WantsLong(ReadOnlySpan<double> closes, bool isLong) => Signals[closes.Length - 1];
+        public bool WantsToBuy(ReadOnlySpan<double> closes) => Signals[closes.Length - 1];
     }
 
     [Fact]
@@ -127,26 +156,26 @@ public class BacktesterTests
         public List<double> LastSeen { get; } = [];
         public string Name => "spy";
         public int Warmup => 1;
-        public bool WantsLong(ReadOnlySpan<double> closes, bool isLong) { LastSeen.Add(closes[^1]); return false; }
+        public bool WantsToBuy(ReadOnlySpan<double> closes) { LastSeen.Add(closes[^1]); return false; }
     }
 
     [Fact]
     public void Costs_reduce_the_result()
     {
-        var candles = Candles((100, 100, 100), (100, 100, 100), (100, 100, 100));
-        var result = Backtester.Run(candles, new Scripted(true, false), new BacktestOptions(1000, new CostModel(0.01, 0)));
+        var candles = Candles((100, 100, 100), (100, 100, 100), (90, 90, 90));
+        var result = Backtester.Run(candles, new Scripted(true, false), new BacktestOptions(1000, new CostModel(0.01, 0), StopLoss: 0.10));
         Assert.Equal(2, result.Orders);
-        Assert.Equal(1000 / 1.01 * 0.99, result.Curve[^1].Equity, 6);
-        Assert.Equal(1000 - result.Curve[^1].Equity, result.CostsPaid, 6);
+        Assert.Equal(1000 / 1.01 * 0.9 * 0.99, result.Curve[^1].Equity, 6);
+        Assert.Equal(1000 / 1.01 * 0.01 * 1.9, result.CostsPaid, 6);
     }
 
     [Fact]
     public void Slippage_makes_buying_dearer_and_selling_cheaper()
     {
-        var candles = Candles((100, 100, 100), (100, 100, 100), (100, 100, 100));
-        var result = Backtester.Run(candles, new Scripted(true, false), new BacktestOptions(1000, new CostModel(0, 0.01)));
-        Assert.Equal(1000 / 101d * 99, result.Curve[^1].Equity, 6);
-        Assert.Equal(1000 - result.Curve[^1].Equity, result.CostsPaid, 6);
+        var candles = Candles((100, 100, 100), (100, 100, 100), (80, 80, 80));
+        var result = Backtester.Run(candles, new Scripted(true, false), new BacktestOptions(1000, new CostModel(0, 0.01), StopLoss: 0.10));
+        Assert.Equal(1000 / 101d * 80 * 0.99, result.Curve[^1].Equity, 6);
+        Assert.Equal(1000 / 101d * (1 + 0.8), result.CostsPaid, 6);
     }
 
     [Fact]
@@ -193,24 +222,25 @@ public class BacktesterTests
     [Fact]
     public void Take_profit_fills_at_the_target_or_at_a_higher_open()
     {
-        var options = Free with { TakeProfit = 0.08 };
-        Assert.Equal(1080, Backtester.Run(Candles((100, 100, 100), (100, 100, 120), (120, 120, 200)), new Scripted(true, true), options).Curve[^1].Equity, 6);
+        var options = Free with { TakeProfit = 0.10 };
+        Assert.Equal(1100, Backtester.Run(Candles((100, 100, 100), (100, 100, 120), (120, 120, 200)), new Scripted(true, true), options).Curve[^1].Equity, 6);
         Assert.Equal(1200, Backtester.Run(Candles((100, 100, 100), (100, 100, 100), (120, 120, 200)), new Scripted(true, true), options).Curve[^1].Equity, 6);
     }
 
     [Fact]
-    public void Trailing_stop_follows_earlier_highs_only()
+    public void Position_is_kept_when_the_signal_drops_between_the_limits()
     {
-        // The rise to 200 and the low of 100 fall on the same day, so that low must not trigger a stop at 190.
-        var candles = Candles((100, 100, 100), (100, 100, 200), (200, 150, 160));
-        Assert.Equal(1900, Backtester.Run(candles, new Scripted(true, true), Free with { TrailingStop = 0.05 }).Curve[^1].Equity, 6);
+        var candles = Candles((100, 100, 100), (100, 100, 100), (95, 95, 95), (105, 105, 105));
+        var result = Backtester.Run(candles, new Scripted(true, false, false), BacktestOptions.LikeBots(0.10m) with { StartCapital = 1000, Costs = CostModel.Free });
+        Assert.Equal(1, result.Orders);
+        Assert.Equal(1050, result.Curve[^1].Equity, 6);
     }
 
     [Fact]
     public void Lower_limit_goes_first_when_both_were_hit()
     {
         var candles = Candles((100, 100, 100), (100, 90, 120));
-        Assert.Equal(950, Backtester.Run(candles, new Scripted(true), Free with { TakeProfit = 0.08, TrailingStop = 0.05 }).Curve[^1].Equity, 6);
+        Assert.Equal(900, Backtester.Run(candles, new Scripted(true), BacktestOptions.LikeBots(0.10m) with { StartCapital = 1000, Costs = CostModel.Free }).Curve[^1].Equity, 6);
     }
 
     [Fact]
@@ -311,6 +341,20 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Expected_profit_is_what_the_sale_then_earns()
+    {
+        var p = New(new CostModel());
+        Assert.Null(p.ProfitAt("A", 110));
+        p.Buy(At(100), 1000, Prices, "test");
+        foreach (var price in new[] { p.StopLossPrice("A"), p.TakeProfitPrice("A") })
+        {
+            var expected = p.ProfitAt("A", price);
+            Assert.Equal(expected, p.Sell(At(price!.Value), "test").RealizedProfit);
+            p.Buy(At(100), 1000, Prices, "test");
+        }
+    }
+
+    [Fact]
     public void Profit_is_exactly_what_the_account_gained()
     {
         var p = New(new CostModel(0.01, 0.01));
@@ -358,11 +402,11 @@ public class PortfolioTests
     }
 
     [Fact]
-    public void Stop_loss_triggers_at_ten_percent_below_purchase()
+    public void Limits_lie_ten_percent_from_the_purchase()
     {
         var p = New();
         p.Buy(At(100), 1000, Prices, "test");
-        Assert.False(p.HitsStopLoss(At(90.01m)));
-        Assert.True(p.HitsStopLoss(At(90)));
+        Assert.Equal((90, 110), (p.StopLossPrice("A"), p.TakeProfitPrice("A")));
+        Assert.Null(p.TakeProfitPrice("B"));
     }
 }

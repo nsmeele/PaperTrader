@@ -22,58 +22,100 @@ else
     var events = s.BotEvents.Where(e => e.Symbol == instrument.Symbol).ToList();
 
     <PageTitle>@instrument.Name · PaperTrader</PageTitle>
-    <section class="hero">
-        @if (i.Position is null)
-        {
-            <a class="back" href="market">@L["All you can buy"]</a>
-        }
-        else
-        {
-            <a class="back" href="">@L["Your portfolio"]</a>
-        }
-        <h1>@instrument.Name</h1>
-        <p class="lead">@L[instrument.About]</p>
-        <p class="price">
-            @if (i.Quote is { } q)
-            {
-                <strong>@Format.Price(q.Price)</strong>
-                @if (i.DayChange is { } today)
+    @if (i.Position is { } p)
+    {
+        @* What you have comes first; the price is only the reason for it. *@
+        <a class="back" href="">@L["Your portfolio"]</a>
+        <section class="hero panel holding">
+            <div>
+                <h1>@instrument.Name</h1>
+                <p class="worth">@Format.Euro(i.Value)</p>
+                <dl class="gains">
+                    <div><dt>@L["Profit"]</dt><dd class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit) <span>(@Format.PercentSigned(i.ProfitShare))</span></dd></div>
+                    <div><dt>@L["Paid"]</dt><dd>@Format.Euro(i.Paid)</dd></div>
+                </dl>
+                <p class="units">@L["{0} units, for {1} each on average.", Format.QuantityRough(p.Quantity), Format.Price(p.AveragePrice)]</p>
+            </div>
+            <div>
+                <p class="price">
+                    @if (i.Quote is { } now)
+                    {
+                        @L["Price now"] <strong>@Format.Price(now.Price)</strong>
+                        @if (i.DayChange is { } change)
+                        {
+                            <span class="@Format.Tone(change)">@L["{0} today", Format.PercentSigned((double)change)]</span>
+                        }
+                    }
+                    else
+                    {
+                        @L["Loading…"]
+                    }
+                </p>
+                <div class="ends" aria-hidden="true"><span>@L["{0} lower", Format.PercentShort(i.SellAt)]</span><span>@L["Paid"]</span><span>@L["{0} higher", Format.PercentShort(i.SellAt)]</span></div>
+                <PriceGauge View="i" Prices />
+                @if (i.Bot is not null)
                 {
-                    <span class="@Format.Tone(today)">@L["{0} today", Format.PercentSigned((double)today)]</span>
+                    <p>@BotText.Plan(L, i)</p>
+                    @if (BotText.Obstacle(L, i, s.BuyingPaused) is { Length: > 0 } obstacle)
+                    {
+                        <p>@obstacle</p>
+                    }
+                    @if (BotText.LastCheck(L, i) is { Length: > 0 } check)
+                    {
+                        <p class="check @(i.CanTrade ? "live" : "")">@check</p>
+                    }
                 }
-            }
-            else
-            {
-                @L["Loading…"]
-            }
-        </p>
-    </section>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="hero">
+            <a class="back" href="market">@L["All you can buy"]</a>
+            <h1>@instrument.Name</h1>
+            <p class="lead">@L[instrument.About]</p>
+            <p class="price">
+                @if (i.Quote is { } q)
+                {
+                    <strong>@Format.Price(q.Price)</strong>
+                    @if (i.DayChange is { } today)
+                    {
+                        <span class="@Format.Tone(today)">@L["{0} today", Format.PercentSigned((double)today)]</span>
+                    }
+                }
+                else
+                {
+                    @L["Loading…"]
+                }
+            </p>
+        </section>
+    }
 
     <div class="detail">
         <div>
-            <section>
+            <section class="panel">
                 <header class="heading">
                     <h2>@L["Price over time"]</h2>
                     <div class="chips" role="group" aria-label="@L["Period"]">
                         <button aria-pressed="@Pressed(Day)" @onclick="ShowDayAsync">@L["Day"]</button>
-                        <button aria-pressed="@Pressed(30)" @onclick="() => _days = 30">@L["Month"]</button>
-                        <button aria-pressed="@Pressed(365)" @onclick="() => _days = 365">@L["Year"]</button>
-                        <button aria-pressed="@Pressed(1826)" @onclick="() => _days = 1826">@L["5 years"]</button>
+                        <button aria-pressed="@Pressed(30)" @onclick="() => Days = 30">@L["Month"]</button>
+                        <button aria-pressed="@Pressed(365)" @onclick="() => Days = 365">@L["Year"]</button>
+                        <button aria-pressed="@Pressed(1826)" @onclick="() => Days = 1826">@L["5 years"]</button>
                     </div>
                 </header>
-                @if (_days == Day ? _dayFailed : _failed)
+                @if (Days == Day ? _dayFailed : _failed)
                 {
                     <p class="message bad">@L["The price history couldn't be loaded. Try again later."]</p>
                 }
-                else if (_days == Day ? _day is null : _candles is null)
+                else if (Days == Day ? _day is null : _candles is null)
                 {
                     <div class="waiting" role="status"><p>@L["Loading…"]</p></div>
                 }
-                else if (_days == Day)
+                else if (Days == Day)
                 {
                     if (DayPoints(i.Quote) is { Count: > 1 } day)
                     {
-                        <LineChart Label="@L["Price over time"]" Prices DateFormat="@Format.MomentPattern" Baseline="PaidWithin(day, i.Position?.AveragePrice)" BaselineLabel="@L["You paid"]"
+                        <LineChart Label="@L["Price over time"]" Prices DateFormat="@Format.MomentPattern" Baseline="PaidWithin(day, i.Position?.AveragePrice)" BaselineLabel="@L["You paid"]" Fill
                                    Series="@([new(L["Price"], day)])" />
                     }
                     else
@@ -83,49 +125,46 @@ else
                 }
                 else if (Points(i.Quote) is { Count: > 1 } points)
                 {
-                    <LineChart Label="@L["Price over time"]" Prices Baseline="(double?)i.Position?.AveragePrice" BaselineLabel="@L["You paid"]"
+                    <LineChart Label="@L["Price over time"]" Prices Baseline="(double?)i.Position?.AveragePrice" BaselineLabel="@L["You paid"]" Fill
                                Series="@([new(L["Price"], points)])" />
                 }
             </section>
-
-            @if (i.Position is { } p)
-            {
-                <section>
-                    <h2>@L["What you have of it"]</h2>
-                    <dl class="gains">
-                        <div><dt>@L["Worth now"]</dt><dd>@Format.Euro(i.Value)</dd></div>
-                        <div><dt>@L["Profit"]</dt><dd class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit) <span>(@Format.PercentSigned(i.ProfitShare))</span></dd></div>
-                        <div><dt>@L["Paid"]</dt><dd>@Format.Euro(i.Paid)</dd></div>
-                        <div><dt>@L["Units"]</dt><dd>@Format.Quantity(p.Quantity)</dd></div>
-                        <div><dt>@L["Average price paid"]</dt><dd>@Format.Price(p.AveragePrice)</dd></div>
-                    </dl>
-                </section>
-            }
         </div>
 
         <Trade @key="instrument.Symbol" Snapshot="s" View="i" />
 
         <div class="more">
-            @if (i.Bot is not null)
+            @if (i is { Bot: not null, Position: null })
             {
                 <section>
                     <h2>@L["What the bot is doing"]</h2>
-                    <BotCard View="i" BuyingPaused="s.BuyingPaused" />
+                    <BotBoard Bots="[i]" BuyingPaused="s.BuyingPaused" Single />
                 </section>
             }
             @if (fills.Count > 0)
             {
                 <section>
                     <h2>@L["Your orders"]</h2>
-                    <OrderList Fills="fills" />
+                    <Timeline Lines="Timeline.Of(L, fills)" />
                 </section>
             }
             @if (events.Count > 0)
             {
                 <section>
                     <h2>@L["Bot logbook"]</h2>
-                    <BotLog Events="events" />
+                    <Timeline Lines="Timeline.Of(L, events)" />
                 </section>
+            }
+            @if (i is { Bot: { } bot, Position: not null })
+            {
+                <details>
+                    <summary>@L["How this bot decides"]</summary>
+                    <div class="reasons">
+                        <p>@L["It bought by the rule: {0}. That rule plays no part in selling.", BotText.Label(L, bot)]</p>
+                        <p>@L["It sells everything at {0} profit or at {0} loss, whichever comes first. It checks this at every new price.", Format.PercentShort(i.SellAt)]</p>
+                        <p class="muted">@BotText.CheckRhythm(L, instrument.IsCrypto)</p>
+                    </div>
+                </details>
             }
         </div>
     </div>
@@ -142,7 +181,14 @@ else
     private IReadOnlyList<Candle>? _candles;
     private IReadOnlyList<PricePoint>? _day;
     private bool _failed, _dayFailed, _followingDay;
-    private int _days = 365;
+    private int? _picked;
+
+    /// <summary>The chosen period. Until then a month for what you own, because the time since buying matters there.</summary>
+    private int Days
+    {
+        get => _picked ?? (Engine.Snapshot?.Instruments.Any(i => i.Instrument == _instrument && i.Position is not null) == true ? 30 : 365);
+        set => _picked = value;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -151,7 +197,7 @@ else
         (_instrument, _candles, _failed) = (instrument, null, false);
         (_day, _dayFailed) = (null, false);
         if (instrument is null) return;
-        await Task.WhenAll(LoadHistoryAsync(instrument), _days == Day ? LoadDayAsync(_stop.Token) : Task.CompletedTask);
+        await Task.WhenAll(LoadHistoryAsync(instrument), Days == Day ? LoadDayAsync(_stop.Token) : Task.CompletedTask);
     }
 
     private async Task LoadHistoryAsync(Instrument instrument)
@@ -172,7 +218,7 @@ else
     /// <summary>Shows the day and, from the first time on, keeps its prices up to date while the page is open.</summary>
     private async Task ShowDayAsync()
     {
-        _days = Day;
+        Days = Day;
         if (_followingDay) return;
         _followingDay = true;
         var stop = _stop.Token;
@@ -224,13 +270,13 @@ else
     private List<(DateTime, double)> Points(Quote? quote)
     {
         if (_candles is not { Count: > 0 } candles) return [];
-        var from = candles[^1].Date.AddDays(-_days);
+        var from = candles[^1].Date.AddDays(-Days);
         List<(DateTime, double)> points = [.. candles.Where(c => c.Date >= from).Select(c => (c.Date.ToDateTime(TimeOnly.MinValue), c.Close))];
         if (quote is { } now && Format.Local(now.Time).Date is var today && today > points[^1].Item1) points.Add((today, (double)now.Price));
         return points;
     }
 
-    private string Pressed(int days) => _days == days ? "true" : "false";
+    private string Pressed(int days) => Days == days ? "true" : "false";
 
     public override void Dispose()
     {

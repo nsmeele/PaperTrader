@@ -1,0 +1,123 @@
+@* Bots below each other, each with the same gauge. *@
+
+@{
+    var anyHeld = Bots.Any(i => i.Position is not null);
+    var anyBuying = Bots.Any(i => i is { Position: null, Trigger: not null });
+    // Said once above the list when it goes for every bot.
+    var asleep = !Single && Bots.Count > 1 && Bots.All(i => !i.CanTrade);
+}
+<div class="board @(Single ? "single" : "")">
+    <div class="legend" aria-hidden="true">
+        @if (anyHeld)
+        {
+            <p><span class="is-now">@L["Price now"]</span><span class="is-loss">@L["Left: sells with a loss"]</span><span class="is-middle">@L["Middle: what was paid"]</span><span class="is-gain">@L["Right: sells with profit"]</span></p>
+        }
+        @if (anyBuying)
+        {
+            <p><span class="is-now">@L["Price now"]</span><span class="is-middle">@L["Middle: the price it buys at"]</span></p>
+        }
+    </div>
+    @if (asleep)
+    {
+        <p class="check">@L["Not checking now, no new prices"]</p>
+    }
+    <ul>
+        @foreach (var i in Bots)
+        {
+            var held = i.Position is not null;
+            var toGo = BotText.ToGo(L, i);
+            <li @key="i.Instrument.Symbol" class="lane">
+                <div class="who">
+                    @if (!Single)
+                    {
+                        <a class="pick" href="market/@i.Instrument.Symbol"><i class="dot @Kinds.Css(i.Instrument.Group)"></i>@i.Instrument.Name</a>
+                    }
+                    @* The gauge already shows this for what a bot holds. *@
+                    <p class="@(held && !Single ? "sr" : "")">@BotText.Plan(L, i)</p>
+                    @if (BotText.Obstacle(L, i, BuyingPaused) is { Length: > 0 } obstacle)
+                    {
+                        <p class="obstacle">@obstacle</p>
+                    }
+                    @if (!asleep && BotText.LastCheck(L, i) is { Length: > 0 } check)
+                    {
+                        <p class="check @(i.CanTrade ? "live" : "")">@check</p>
+                    }
+                </div>
+                <div class="play"><PriceGauge View="i" Prices /></div>
+                <div class="togo">
+                    @if (toGo != "")
+                    {
+                        <strong>@toGo</strong>
+                        <small>@(held ? L["to a sale with profit"] : L["to buying"])</small>
+                    }
+                </div>
+                <div class="result">
+                    @if (held)
+                    {
+                        <strong class="@Format.Tone(i.Profit)">@Format.EuroSigned(i.Profit)</strong>
+                        <small>@L["{0} owned.", Format.Euro(i.Value)]</small>
+                    }
+                    else if (i.Quote is { } now)
+                    {
+                        <strong>@Format.Price(now.Price)</strong>
+                        <small>@L["Price now"]</small>
+                    }
+                </div>
+                @if (Explained || Single)
+                {
+                    <details open="@Single">
+                        <summary>@L["How this bot decides"]</summary>
+                        <div class="reasons">
+                            @if (held)
+                            {
+                                <p>@L["It bought by the rule: {0}. That rule plays no part in selling.", BotText.Label(L, i.Bot!)]</p>
+                                <p>@L["It sells everything at {0} profit or at {0} loss, whichever comes first. It checks this at every new price.", Format.PercentShort(i.SellAt)]</p>
+                            }
+                            else
+                            {
+                                <p>@L["Rule: {0}", BotText.Label(L, i.Bot!)]</p>
+                                @if (i.BotView is { } view && BotText.Choice(L, i.Bot!, view.Strategy.Name) is { Length: > 0 } choice)
+                                {
+                                    <p>@choice</p>
+                                }
+                                @if (i.Trigger is not null)
+                                {
+                                    <p>@BotText.Status(L, i.BotStatus)</p>
+                                    @if (i.BotBudget >= TradingEngine.SmallestBotOrder)
+                                    {
+                                        <p>@L["Will spend about"] <strong>@Format.EuroRough(i.BotBudget)</strong></p>
+                                    }
+                                }
+                                @if (i.BotView is { Reading: var reading } decision)
+                                {
+                                    @if (decision.Strategy.Name != i.Bot)
+                                    {
+                                        <p>@BotText.Rule(L, i.Bot!, reading) @L["If another rule takes over, the amounts here change too."]</p>
+                                    }
+                                    <p>@BotText.Rule(L, decision.Strategy.Name, reading)</p>
+                                    <p>@BotText.Facts(L, decision.Strategy.Name, reading)</p>
+                                    <p class="muted">@(i.Hourly
+                                        ? L["Based on hourly prices. The bot decides again after each new hour, so the amounts can change."]
+                                        : L["Based on daily prices up to {0}. The bot looks again after each new day, so the amounts can change.", Format.Date(decision.Day)])</p>
+                                }
+                                <p>@L["After buying, it sells at {0} profit or at {0} loss.", Format.PercentShort(i.SellAt)]</p>
+                            }
+                            <p class="muted">@BotText.CheckRhythm(L, i.Instrument.IsCrypto)</p>
+                        </div>
+                    </details>
+                }
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<InstrumentView> Bots { get; set; }
+    [Parameter] public bool BuyingPaused { get; set; }
+
+    /// <summary>Whether each bot can be opened to read its rule. The day trader explains its only rule once.</summary>
+    [Parameter] public bool Explained { get; set; }
+
+    /// <summary>For the page of one instrument: no name, and the explanation is open.</summary>
+    [Parameter] public bool Single { get; set; }
+}
