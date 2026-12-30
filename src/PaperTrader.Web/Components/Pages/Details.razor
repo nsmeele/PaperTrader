@@ -1,7 +1,7 @@
 @page "/market/{Symbol}"
 @inherits EnginePage
 @inject HistoryStore History
-@inject YahooClient Yahoo
+@inject IHistoryProvider Prices
 @inject ILogger<Details> Log
 
 @if (_instrument is not { } instrument)
@@ -239,7 +239,7 @@ else
         if (_instrument is not { } instrument) return;
         try
         {
-            var day = await Yahoo.GetDayAsync(instrument, stop);
+            var day = await Prices.GetDayAsync(instrument, stop);
             if (instrument == _instrument) (_day, _dayFailed) = (day, false);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

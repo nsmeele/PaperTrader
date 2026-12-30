@@ -3,14 +3,8 @@ using PaperTrader.Core;
 
 namespace PaperTrader.Web.Market;
 
-/// <param name="Reference">Price the daily change is measured against.</param>
-public sealed record PriceUpdate(Quote Quote, decimal? Reference);
-
-/// <summary>The price at one moment.</summary>
-public readonly record struct PricePoint(DateTimeOffset Time, double Price);
-
 /// <summary>Unofficial Yahoo Finance endpoint; needs no key, but may change without notice.</summary>
-public sealed class YahooClient(HttpClient http, TimeProvider clock)
+public sealed class YahooClient(HttpClient http, TimeProvider clock) : IHistoryProvider
 {
     public async Task<IReadOnlyList<Candle>> GetHistoryAsync(string symbol, CancellationToken ct)
     {
@@ -18,14 +12,13 @@ public sealed class YahooClient(HttpClient http, TimeProvider clock)
         return ParseHistory(json.RootElement, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
     }
 
-    /// <param name="range">Yahoo keeps hourly prices for 730 days.</param>
-    public async Task<IReadOnlyList<Candle>> GetHoursAsync(string symbol, string range, CancellationToken ct)
+    public async Task<IReadOnlyList<Candle>> GetHoursAsync(string symbol, bool all, CancellationToken ct)
     {
-        using var json = await GetAsync(symbol, range, "1h", ct);
+        // Yahoo keeps hourly prices for 730 days.
+        using var json = await GetAsync(symbol, all ? "730d" : "3mo", "1h", ct);
         return ParseHours(json.RootElement, clock.GetUtcNow());
     }
 
-    /// <summary>The price every five minutes: the past 24 hours for crypto, the last trading day for the rest.</summary>
     public async Task<IReadOnlyList<PricePoint>> GetDayAsync(Instrument instrument, CancellationToken ct)
     {
         // Five days, so there is also a trading day in it after a long weekend.

@@ -4,7 +4,7 @@ using PaperTrader.Core;
 namespace PaperTrader.Web.Market;
 
 /// <summary>In-memory cache of daily and hourly candles, shared by the bots and the backtest page.</summary>
-public sealed class HistoryStore(YahooClient yahoo, TimeProvider clock, ILogger<HistoryStore> log)
+public sealed class HistoryStore(IHistoryProvider provider, TimeProvider clock, ILogger<HistoryStore> log)
 {
     private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(55);
 
@@ -13,11 +13,11 @@ public sealed class HistoryStore(YahooClient yahoo, TimeProvider clock, ILogger<
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public Task<IReadOnlyList<Candle>> GetAsync(string symbol, CancellationToken ct) =>
-        GetAsync((symbol, false), () => yahoo.GetHistoryAsync(symbol, ct), ct);
+        GetAsync((symbol, false), () => provider.GetHistoryAsync(symbol, ct), ct);
 
-    /// <summary>All hours Yahoo has, about two years.</summary>
+    /// <summary>All hours there are, about two years.</summary>
     public Task<IReadOnlyList<Candle>> GetHoursAsync(string symbol, CancellationToken ct) =>
-        GetAsync((symbol, true), () => yahoo.GetHoursAsync(symbol, "730d", ct), ct);
+        GetAsync((symbol, true), () => provider.GetHoursAsync(symbol, all: true, ct), ct);
 
     private async Task<IReadOnlyList<Candle>> GetAsync((string Symbol, bool Hourly) key, Func<Task<IReadOnlyList<Candle>>> fetch, CancellationToken ct)
     {

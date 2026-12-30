@@ -57,14 +57,14 @@ public sealed record BestRule(int Period, bool Hourly = false) : IStrategy
         {
             if (paid == 0)
             {
-                var wantsToBuy = strategy.WantsToBuy(closes[..i]);
-                blocked &= wantsToBuy;
-                if (!wantsToBuy || blocked) continue;
+                var move = BotPolicy.Enter(strategy.WantsToBuy(closes[..i]), blocked);
+                blocked = move == BotMove.WaitForDrop;
+                if (move != BotMove.Buy) continue;
                 paid = closes[i - 1];
                 growth *= cost;
             }
             growth *= closes[i] / closes[i - 1];
-            if (Math.Abs(closes[i] / paid - 1) < SellAt) continue;
+            if (BotPolicy.LimitsFor<double>(paid, SellAt, SellAt).Check(closes[i]) == BotMove.Hold) continue;
             growth *= cost;
             (paid, blocked) = (0, true);
         }

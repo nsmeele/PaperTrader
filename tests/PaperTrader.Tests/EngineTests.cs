@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -45,6 +46,38 @@ public sealed class EngineTests : IAsyncLifetime
         await _engine.StopAsync(default);
         _engine.Dispose();
         _keepAlive.Dispose();
+    }
+
+    /// <summary>Loses its connection once, then delivers one price.</summary>
+    private sealed class ShakyProvider(DateTimeOffset now) : IPriceProvider
+    {
+        private int _connections;
+        public IReadOnlyList<Instrument> Asked { get; private set; } = [];
+        public PriceSource Source => PriceSource.Coinbase;
+
+        public async IAsyncEnumerable<PriceUpdate> StreamAsync(IReadOnlyList<Instrument> instruments, [EnumeratorCancellation] CancellationToken ct)
+        {
+            Asked = instruments;
+            if (++_connections == 1) throw new IOException("connection lost");
+            yield return new PriceUpdate(new Quote(Btc, 123, now), null);
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Price_feed_reconnects_and_asks_each_source_for_its_own_instruments()
+    {
+        var arrived = new TaskCompletionSource();
+        _engine.Changed += () =>
+        {
+            if (_engine.Snapshot!.Instruments.Any(i => i.Instrument.Symbol == Btc && i.Quote?.Price == 123)) arrived.TrySetResult();
+        };
+        var provider = new ShakyProvider(_clock.Now);
+        using var feed = new PriceFeed([provider], _engine, _clock, NullLogger<PriceFeed>.Instance);
+        await feed.StartAsync(default);
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await feed.StopAsync(default);
+        Assert.Equal(Instrument.All.Where(i => i.IsCrypto), provider.Asked);
     }
 
     private TradingEngine NewEngine() => new(_store, _clock, NullLogger<TradingEngine>.Instance);

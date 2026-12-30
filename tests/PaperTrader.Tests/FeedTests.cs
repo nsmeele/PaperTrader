@@ -53,18 +53,18 @@ public class FeedTests
     [Fact]
     public void Coinbase_ticker_is_parsed_and_heartbeats_are_ignored()
     {
-        var update = CoinbaseFeed.Parse(Encoding.UTF8.GetBytes(
+        var update = CoinbasePrices.Parse(Encoding.UTF8.GetBytes(
             """{"type":"ticker","product_id":"BTC-EUR","price":"46144.06","open_24h":"46658.65","time":"2026-12-27T00:17:26.761908Z"}"""));
         Assert.Equal(46144.06m, update!.Quote.Price);
         Assert.Equal(46658.65m, update.Reference);
-        Assert.Null(CoinbaseFeed.Parse(Encoding.UTF8.GetBytes("""{"type":"heartbeat","product_id":"BTC-EUR"}""")));
+        Assert.Null(CoinbasePrices.Parse(Encoding.UTF8.GetBytes("""{"type":"heartbeat","product_id":"BTC-EUR"}""")));
     }
 
     [Fact]
     public void Coinbase_errors_are_not_ignored()
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
-            CoinbaseFeed.Parse(Encoding.UTF8.GetBytes("""{"type":"error","message":"Failed to subscribe"}""")));
+            CoinbasePrices.Parse(Encoding.UTF8.GetBytes("""{"type":"error","message":"Failed to subscribe"}""")));
         Assert.Equal("Failed to subscribe", error.Message);
     }
 

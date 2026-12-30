@@ -13,19 +13,18 @@ public sealed record Venue(string Name, string Details)
 /// <param name="About">One plain line for people who are new to investing.</param>
 /// <param name="Group">Heading it is listed under.</param>
 /// <param name="Venue">The exchange or platform the price comes from.</param>
-/// <param name="CoinbaseId">Set for crypto, which gets live prices from Coinbase instead of Yahoo.</param>
+/// <param name="Source">Who delivers the live prices.</param>
+/// <param name="IsCrypto">Trades day and night, unlike the rest.</param>
 /// <param name="MaxQuoteAge">Older quotes mean the exchange is closed or the feed is down; no orders are filled on them.</param>
-public sealed record Instrument(string Symbol, string Name, string About, string Group, Venue Venue, string? CoinbaseId, TimeSpan MaxQuoteAge)
+public sealed record Instrument(string Symbol, string Name, string About, string Group, Venue Venue, PriceSource Source, bool IsCrypto, TimeSpan MaxQuoteAge)
 {
-    public bool IsCrypto => CoinbaseId is not null;
-
     /// <summary>How old the last daily candle may be before bots stop trusting it. Stocks have long weekends.</summary>
     public int MaxHistoryAgeDays => IsCrypto ? 2 : 6;
 
     // Yahoo quotes for European exchanges can lag by about fifteen minutes.
-    private static Instrument Stock(string symbol, string name, string about, Venue venue) => new(symbol, name, about, "Companies", venue, null, TimeSpan.FromMinutes(30));
+    private static Instrument Stock(string symbol, string name, string about, Venue venue) => new(symbol, name, about, "Companies", venue, PriceSource.Yahoo, IsCrypto: false, TimeSpan.FromMinutes(30));
     private static Instrument Fund(string symbol, string name, string about, Venue venue) => Stock(symbol, name, about, venue) with { Group = "Funds and gold" };
-    private static Instrument Crypto(string symbol, string name, string about) => new(symbol, name, about, "Crypto", Venue.Coinbase, symbol, TimeSpan.FromMinutes(5));
+    private static Instrument Crypto(string symbol, string name, string about) => new(symbol, name, about, "Crypto", Venue.Coinbase, PriceSource.Coinbase, IsCrypto: true, TimeSpan.FromMinutes(5));
 
     // Only coins that trade often enough in euros on Coinbase: without a trade in MaxQuoteAge there is no fresh price.
     // One unknown coin makes Coinbase refuse all of them, so check new ones first.

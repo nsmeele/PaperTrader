@@ -245,7 +245,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     }
 
     /// <summary>
-    /// Same rules as the backtest. Holding nothing, it buys when its rule says so; the rule uses completed days or hours only.
+    /// Decides with <see cref="BotPolicy"/>, like the backtest. Holding nothing, it buys when its rule says so; the rule uses completed days or hours only.
     /// Holding something, it only waits for the fixed profit or loss, at every fresh price.
     /// </summary>
     private void RunBot(string symbol)
@@ -254,9 +254,9 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         var quote = update.Quote;
         _checked[symbol] = clock.GetUtcNow();
 
-        if (_portfolio.Find(symbol) is not null)
+        if (_portfolio.SellLimits(symbol) is { } limits)
         {
-            if (ReasonToSell(quote) is var (kind, reason))
+            if (Sale(limits.Check(quote.Price)) is var (kind, reason))
             {
                 var sold = _portfolio.Sell(quote, reason);
                 _bots[symbol] = bot with { Blocked = true };
@@ -269,7 +269,8 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         if (_signals.Look(symbol, bot.Strategy) is not { } view) return;
         LogChoice(symbol, bot, view.Strategy);
 
-        if (!view.WantsToBuy)
+        var move = BotPolicy.Enter(view.WantsToBuy, bot.Blocked);
+        if (move == BotMove.Wait)
         {
             if (bot.Blocked)
             {
@@ -279,7 +280,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
             LogCheck(symbol, bot, BotEventKind.Waiting);
             return;
         }
-        if (bot.Blocked)
+        if (move == BotMove.WaitForDrop)
         {
             LogCheck(symbol, bot, BotEventKind.Blocked);
             return;
@@ -304,11 +305,13 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     private decimal TraderBudget(string symbol) =>
         Math.Min(_portfolio.MaxBuyAmount(symbol, _prices), Math.Floor(_portfolio.Equity(_prices) * Limits.TraderShare * 100) / 100);
 
-    /// <summary>A bot sells at a fixed profit or a fixed loss, and for no other reason. Null while the price is in between.</summary>
-    private (BotEventKind Kind, string Reason)? ReasonToSell(Quote quote) =>
-        quote.Price >= _portfolio.TakeProfitPrice(quote.Symbol) ? (BotEventKind.TakeProfit, OrderReason.TakeProfit)
-        : quote.Price <= _portfolio.StopLossPrice(quote.Symbol) ? (BotEventKind.StopLoss, OrderReason.StopLoss)
-        : null;
+    /// <summary>How a sale is logged and stored. Null when the bot doesn't sell.</summary>
+    private static (BotEventKind Kind, string Reason)? Sale(BotMove move) => move switch
+    {
+        BotMove.TakeProfit => (BotEventKind.TakeProfit, OrderReason.TakeProfit),
+        BotMove.StopLoss => (BotEventKind.StopLoss, OrderReason.StopLoss),
+        _ => null,
+    };
 
     /// <summary>
     /// Logs a check that led to no order, once per completed day: prices arrive every second, but the signal only
@@ -433,6 +436,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         var position = _portfolio.Find(instrument.Symbol);
         var value = position is null ? 0 : position.Quantity * (update?.Quote.Price ?? position.AveragePrice);
         var held = position is not null;
+        var limits = _portfolio.SellLimits(instrument.Symbol);
         var bot = _bots.GetValueOrDefault(instrument.Symbol);
         var view = bot is null ? null : _signals.Look(instrument.Symbol, bot.Strategy);
         return new InstrumentView(
@@ -441,28 +445,31 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
             update is not null && IsFresh(update.Quote),
             position, value, position is null ? 0 : value - _portfolio.CostOf(position),
             _portfolio.MaxBuyAmount(instrument.Symbol, _prices),
-            bot?.Strategy, bot is null ? null : Status(bot, view?.WantsToBuy, held, update is not null && ReasonToSell(update.Quote) is not null),
+            bot?.Strategy, bot is null ? null : Status(bot, view?.WantsToBuy, limits, update?.Quote.Price),
             view,
-            bot is null ? null : _portfolio.StopLossPrice(instrument.Symbol),
+            bot is null ? null : limits?.StopLoss,
             // A blocked bot first has to wait for its signal to drop.
             held || bot is null or { Blocked: true } || view is null ? null : _signals.FindTrigger(instrument.Symbol, view.Strategy))
         {
             SellAt = _portfolio.SellAt,
             ByTrader = bot is { ByTrader: true },
             TraderBudget = bot is { ByTrader: true } ? TraderBudget(instrument.Symbol) : null,
-            TakeProfitPrice = bot is null ? null : _portfolio.TakeProfitPrice(instrument.Symbol),
-            ProfitAtTakeProfit = bot is null ? null : _portfolio.ProfitAt(instrument.Symbol, _portfolio.TakeProfitPrice(instrument.Symbol)),
-            ProfitAtStopLoss = bot is null ? null : _portfolio.ProfitAt(instrument.Symbol, _portfolio.StopLossPrice(instrument.Symbol)),
+            TakeProfitPrice = bot is null ? null : limits?.TakeProfit,
+            ProfitAtTakeProfit = bot is null ? null : _portfolio.ProfitAt(instrument.Symbol, limits?.TakeProfit),
+            ProfitAtStopLoss = bot is null ? null : _portfolio.ProfitAt(instrument.Symbol, limits?.StopLoss),
             Checked = bot is not null && _checked.TryGetValue(instrument.Symbol, out var time) ? time : null,
         };
     }
 
-    private static BotStatus Status(BotState bot, bool? wantsToBuy, bool held, bool sells) => wantsToBuy switch
+    private static BotStatus Status(BotState bot, bool? wantsToBuy, SellLimits<decimal>? held, decimal? price)
     {
-        _ when held => sells ? BotStatus.WantsToSell : BotStatus.Invested,
-        null => BotStatus.NoHistory,
-        true when bot.Blocked => BotStatus.Blocked,
-        true => BotStatus.WantsToBuy,
-        false => BotStatus.Waiting,
-    };
+        if (held is { } limits) return price is { } now && limits.Check(now) != BotMove.Hold ? BotStatus.WantsToSell : BotStatus.Invested;
+        if (wantsToBuy is not { } wants) return BotStatus.NoHistory;
+        return BotPolicy.Enter(wants, bot.Blocked) switch
+        {
+            BotMove.Buy => BotStatus.WantsToBuy,
+            BotMove.WaitForDrop => BotStatus.Blocked,
+            _ => BotStatus.Waiting,
+        };
+    }
 }

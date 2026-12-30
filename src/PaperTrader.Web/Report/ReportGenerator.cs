@@ -17,10 +17,10 @@ public static class ReportGenerator
 {
     public static async Task RunAsync(IServiceProvider services, IWebHostEnvironment environment, string folder)
     {
-        var yahoo = services.GetRequiredService<YahooClient>();
+        var history = services.GetRequiredService<IHistoryProvider>();
         var reports = new List<InstrumentReport>();
         foreach (var instrument in Instrument.All)
-            reports.Add(Analyse(instrument, await FetchAsync(yahoo, instrument.Symbol)));
+            reports.Add(Analyse(instrument, await FetchAsync(history, instrument.Symbol)));
 
         var html = await RenderAsync(services, reports, DateOnly.FromDateTime(DateTime.UtcNow));
         Directory.CreateDirectory(folder);
@@ -56,13 +56,13 @@ public static class ReportGenerator
         });
     }
 
-    private static async Task<IReadOnlyList<Candle>> FetchAsync(YahooClient yahoo, string symbol)
+    private static async Task<IReadOnlyList<Candle>> FetchAsync(IHistoryProvider history, string symbol)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await yahoo.GetHistoryAsync(symbol, CancellationToken.None);
+                return await history.GetHistoryAsync(symbol, CancellationToken.None);
             }
             catch (Exception e) when (attempt < 4)
             {

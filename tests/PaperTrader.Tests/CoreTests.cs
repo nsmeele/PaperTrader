@@ -119,6 +119,29 @@ public class IndicatorTests
     }
 }
 
+public class BotPolicyTests
+{
+    [Theory]
+    [InlineData(false, false, BotMove.Wait)]
+    [InlineData(false, true, BotMove.Wait)] // the signal dropped, so the next one counts again
+    [InlineData(true, true, BotMove.WaitForDrop)]
+    [InlineData(true, false, BotMove.Buy)]
+    public void Buys_on_a_signal_unless_it_just_sold(bool wantsToBuy, bool blocked, BotMove expected) =>
+        Assert.Equal(expected, BotPolicy.Enter(wantsToBuy, blocked));
+
+    [Theory]
+    [InlineData(90, 90, BotMove.StopLoss)]
+    [InlineData(91, 109, BotMove.Hold)]
+    [InlineData(110, 110, BotMove.TakeProfit)]
+    [InlineData(80, 120, BotMove.StopLoss)] // both hit: the loss is assumed to be first
+    public void Sells_at_the_limits_only(int low, int high, BotMove expected) =>
+        Assert.Equal(expected, BotPolicy.LimitsFor<decimal>(100, 0.10m, 0.10m).Check(low, high));
+
+    [Fact]
+    public void Keeps_what_it_has_without_limits() =>
+        Assert.Equal(BotMove.Hold, BotPolicy.LimitsFor<double>(100, null, null).Check(1, 1000));
+}
+
 public class BacktesterTests
 {
     private static readonly BacktestOptions Free = new(1000, CostModel.Free);
@@ -346,7 +369,7 @@ public class PortfolioTests
         var p = New(new CostModel());
         Assert.Null(p.ProfitAt("A", 110));
         p.Buy(At(100), 1000, Prices, "test");
-        foreach (var price in new[] { p.StopLossPrice("A"), p.TakeProfitPrice("A") })
+        foreach (var price in new[] { p.SellLimits("A")?.StopLoss, p.SellLimits("A")?.TakeProfit })
         {
             var expected = p.ProfitAt("A", price);
             Assert.Equal(expected, p.Sell(At(price!.Value), "test").RealizedProfit);
@@ -406,7 +429,7 @@ public class PortfolioTests
     {
         var p = New();
         p.Buy(At(100), 1000, Prices, "test");
-        Assert.Equal((90, 110), (p.StopLossPrice("A"), p.TakeProfitPrice("A")));
-        Assert.Null(p.TakeProfitPrice("B"));
+        Assert.Equal(new SellLimits<decimal>(90, 110), p.SellLimits("A"));
+        Assert.Null(p.SellLimits("B"));
     }
 }

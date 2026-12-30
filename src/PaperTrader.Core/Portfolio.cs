@@ -108,9 +108,7 @@ public sealed class Portfolio
     /// <summary>What was paid for a position, fee included. The average price leaves the fee out.</summary>
     public decimal CostOf(Position position) => position.Quantity * position.AveragePrice * (1 + _fee);
 
-    /// <summary>Null without a position.</summary>
-    public decimal? StopLossPrice(string symbol) => Find(symbol)?.AveragePrice * (1 - SellAt);
-
-    /// <summary>Null without a position.</summary>
-    public decimal? TakeProfitPrice(string symbol) => Find(symbol)?.AveragePrice * (1 + SellAt);
+    /// <summary>The prices at which a bot sells this. Null without a position.</summary>
+    public SellLimits<decimal>? SellLimits(string symbol) =>
+        Find(symbol) is { } position ? BotPolicy.LimitsFor<decimal>(position.AveragePrice, SellAt, SellAt) : null;
 }
