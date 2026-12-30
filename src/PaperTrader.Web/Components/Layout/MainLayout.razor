@@ -2,16 +2,17 @@
 
 <a class="skip" href="@($"{Path}#content")">@L["Skip to content"]</a>
 
+<div class="app">
 <header class="bar">
     <div class="brand">
-        <strong>PaperTrader</strong>
+        <strong><a href="">PaperTrader</a></strong>
         <small>@L["Real prices, pretend money"]</small>
     </div>
     <nav aria-label="@L["Main menu"]">
-        <NavLink href="" Match="NavLinkMatch.All">@L["Portfolio"]</NavLink>
-        <NavLink href="market">@L["Buy"]</NavLink>
-        <NavLink href="bots">@L["Bots"]</NavLink>
-        <NavLink href="backtest">@L["Test"]</NavLink>
+        <NavLink href="" Match="NavLinkMatch.All"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c3-3 6-3 9 0s6 3 9 0M3 16c3-3 6-3 9 0s6 3 9 0" /></svg>@L["Portfolio"]</NavLink>
+        <NavLink href="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>@L["Buy"]</NavLink>
+        <NavLink href="bots"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14v10H5zM12 9V4M9 13.5v1M15 13.5v1" /></svg>@L["Bots"]</NavLink>
+        <NavLink href="backtest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v4l3 2" /></svg>@L["Test"]</NavLink>
     </nav>
     <div class="languages" role="group" aria-label="@L["Language"]">
         @foreach (var (id, name) in Languages.All)
@@ -23,6 +24,7 @@
 </header>
 
 <main id="content" tabindex="-1">@Body</main>
+</div>
 
 <div id="blazor-error-ui" role="alert" data-nosnippet>
     <span>@L["Something went wrong. Reload the page to carry on."]</span>

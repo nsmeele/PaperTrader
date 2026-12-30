@@ -23,6 +23,8 @@ public static class Format
     public static string Price(decimal v) => Math.Abs(v) is > 0 and < 1 ? Sign + v.ToString("N4", Culture) : Euro(v);
     public static string PriceRough(decimal v) => Math.Abs(v) >= 1000 ? EuroRough(v) : Price(v);
     public static string Percent(double v) => (Math.Round(v, 3) < 0 ? "−" : "") + Math.Abs(v * 100).ToString("N1", Culture) + "%";
+    /// <summary>For a round number that was picked.</summary>
+    public static string PercentShort(decimal v) => (v * 100).ToString("0.#", Culture) + "%";
     public static string PercentSigned(double v) => (Math.Round(v, 3) > 0 ? "+" : "") + Percent(v);
     public static string Number(double v) => (v < 0 ? "−" : "") + Math.Abs(v).ToString("N2", Culture);
     public static string Score(double v) => v.ToString("0.#", Culture);
@@ -32,8 +34,8 @@ public static class Format
     public static string Date(DateOnly d) => d.ToString("d MMM yyyy", Culture);
     public static string Moment(DateTimeOffset t) => Local(t).ToString(MomentPattern, Culture);
 
-    /// <summary>With seconds, for something that happens all the time.</summary>
-    public static string MomentExact(DateTimeOffset t) => Local(t).ToString(MomentPattern + ":ss", Culture);
+    /// <summary>Only the time, for something that just happened.</summary>
+    public static string Clock(DateTimeOffset t) => Local(t).ToString("HH:mm:ss", Culture);
 
     public static string Tone(double v) => Math.Round(v, 3) switch { > 0 => "up", < 0 => "down", _ => "" };
     public static string Tone(decimal v) => Tone((double)v);

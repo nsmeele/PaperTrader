@@ -36,7 +36,7 @@ public sealed class HistoryFeed(HistoryStore history, TradingEngine engine, ILog
     : PollingFeed("history", TimeSpan.FromMinutes(10), Instrument.All, log)
 {
     protected override async Task FetchAsync(string symbol, CancellationToken ct) =>
-        engine.OnHistory(symbol, await history.GetAsync(symbol, ct));
+        engine.OnCandles(symbol, await history.GetAsync(symbol, ct));
 }
 
 /// <summary>Keeps the hourly candles up to date, only for instruments with a bot that decides on them.</summary>
@@ -45,11 +45,10 @@ public sealed class HourFeed(YahooClient yahoo, TradingEngine engine, ILogger<Ho
 {
     // Enough for the slowest variant, also for shares that trade eight hours a day.
     protected override async Task FetchAsync(string symbol, CancellationToken ct) =>
-        engine.OnHours(symbol, await yahoo.GetHoursAsync(symbol, "1mo", ct));
+        engine.OnCandles(symbol, await yahoo.GetHoursAsync(symbol, "3mo", ct));
 
     private static bool NeedsHours(TradingEngine engine, Instrument instrument) =>
-        engine.Snapshot?.Instruments.FirstOrDefault(i => i.Instrument == instrument)?.Bot is { } bot
-        && StrategyCatalog.Find(bot) is { Hourly: true };
+        engine.Snapshot?.Instruments.FirstOrDefault(i => i.Instrument == instrument) is { Hourly: true };
 }
 
 /// <summary>Polls stock quotes.</summary>

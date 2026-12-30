@@ -1,0 +1,64 @@
+@* What happened and when, newest first: the logbook of the bots, or your orders. *@
+
+@if (Lines.Count > 0)
+{
+    @List(Lines.Take(Shown))
+    @if (Lines.Count > Shown)
+    {
+        <details>
+            <summary>@L["Show earlier lines"]</summary>
+            @List(Lines.Skip(Shown))
+        </details>
+    }
+}
+
+@code {
+    private const int Shown = 5;
+
+    [Parameter, EditorRequired] public required IReadOnlyList<Line> Lines { get; set; }
+
+    /// <summary>Whether to show what each line is about.</summary>
+    [Parameter] public bool Named { get; set; }
+
+    /// <param name="Facts">The numbers behind it; can be empty.</param>
+    /// <param name="Amount">Money that changed hands; can be empty.</param>
+    /// <param name="Result">Profit or loss on a sale; null when nothing was sold.</param>
+    public sealed record Line(DateTimeOffset Time, string Symbol, string Text, string Facts = "", string Amount = "", decimal? Result = null);
+
+    public static IReadOnlyList<Line> Of(IStringLocalizer L, IEnumerable<BotEvent> events) =>
+        [.. events.Select(e => new Line(e.Time, e.Symbol, BotText.Event(L, e), BotText.EventFacts(L, e)))];
+
+    public static IReadOnlyList<Line> Of(IStringLocalizer L, IEnumerable<Fill> fills) =>
+        [.. fills.Select(f => new Line(f.Time, f.Symbol, (f.Side, f.Reason) switch
+        {
+            (Side.Buy, OrderReason.Manual) => L["Bought by you"],
+            (Side.Buy, _) => L["Bought by a bot"],
+            (_, OrderReason.Manual) => L["Sold by you"],
+            _ => L["Sold by a bot"],
+        }, Amount: Format.Euro(f.Amount), Result: f.Side == Side.Sell ? f.RealizedProfit : null))];
+
+    private RenderFragment List(IEnumerable<Line> lines) =>
+        @<ul class="lines timeline">
+            @foreach (var line in lines)
+            {
+                <li>
+                    <small class="when">@Format.Moment(line.Time)</small>
+                    <div>
+                        @if (Named) { <strong>@Instrument.Get(line.Symbol).Name</strong> }
+                        <p>@line.Text</p>
+                        @if (line.Facts != "") { <small>@line.Facts</small> }
+                    </div>
+                    @if (line.Amount != "")
+                    {
+                        <div class="n">
+                            @line.Amount
+                            @if (line.Result is { } result)
+                            {
+                                <small class="@Format.Tone(result)">@(result < 0 ? L["{0} loss", Format.Euro(-result)] : L["{0} profit", Format.Euro(result)])</small>
+                            }
+                        </div>
+                    }
+                </li>
+            }
+        </ul>;
+}

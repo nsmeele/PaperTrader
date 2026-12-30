@@ -10,8 +10,10 @@ public sealed record Fill(string Symbol, Side Side, decimal Quantity, decimal Pr
     public decimal Amount => Quantity * Price;
 }
 
-public sealed record RiskLimits(decimal MaxPositionShare = 0.25m, decimal StopLoss = 0.10m, decimal MaxDailyLoss = 0.05m,
-    decimal TakeProfit = 0.08m, decimal TrailingStop = 0.05m);
+/// <param name="SellAt">Bots sell at this profit and at this loss, unless the user picked another share. There are no other reasons to sell.</param>
+/// <param name="TraderShare">The part of the account the day trader puts into one position: small, so it can hold many.</param>
+public sealed record RiskLimits(decimal MaxPositionShare = 0.25m, decimal SellAt = 0.10m, decimal MaxDailyLoss = 0.05m,
+    decimal TraderShare = 0.05m);
 
 /// <summary>Raised when an order is refused; shown to the user, who may read it in another language.</summary>
 public sealed class OrderRejectedException(string template, params object[] values)
@@ -36,9 +38,13 @@ public sealed class Portfolio
         _fee = Math.Round((decimal)costs.Fee, 10);
         _slippage = Math.Round((decimal)costs.Slippage, 10);
         _limits = limits;
+        SellAt = limits.SellAt;
     }
 
     public decimal Cash { get; private set; }
+
+    /// <summary>The profit and the loss at which bots sell, as a fraction of the purchase price.</summary>
+    public decimal SellAt { get; set; }
     public IReadOnlyCollection<Position> Positions => _positions.Values;
     public Position? Find(string symbol) => _positions.GetValueOrDefault(symbol);
 
@@ -81,26 +87,30 @@ public sealed class Portfolio
     public Fill Sell(Quote quote, string reason)
     {
         var position = Find(quote.Symbol) ?? throw new OrderRejectedException("You don't hold a position in this.");
-        var price = quote.Price * (1 - _slippage);
-        var fee = position.Quantity * price * _fee;
+        var (price, fee, profit) = SaleOf(position, quote.Price);
         Cash += position.Quantity * price - fee;
         _positions.Remove(quote.Symbol);
-        var profit = position.Quantity * price - fee - CostOf(position);
         return new Fill(quote.Symbol, Side.Sell, position.Quantity, price, fee, profit, quote.Time, reason);
     }
+
+    /// <summary>What selling the whole position at this market price comes down to, all costs included.</summary>
+    private (decimal Price, decimal Fee, decimal Profit) SaleOf(Position position, decimal marketPrice)
+    {
+        var price = marketPrice * (1 - _slippage);
+        var fee = position.Quantity * price * _fee;
+        return (price, fee, position.Quantity * price - fee - CostOf(position));
+    }
+
+    /// <summary>What selling at this market price would earn, negative for a loss. Null without a position or a price.</summary>
+    public decimal? ProfitAt(string symbol, decimal? marketPrice) =>
+        Find(symbol) is { } position && marketPrice is { } price ? SaleOf(position, price).Profit : null;
 
     /// <summary>What was paid for a position, fee included. The average price leaves the fee out.</summary>
     public decimal CostOf(Position position) => position.Quantity * position.AveragePrice * (1 + _fee);
 
-    public bool HitsStopLoss(Quote quote) =>
-        StopLossPrice(quote.Symbol) is { } stop && quote.Price <= stop;
+    /// <summary>Null without a position.</summary>
+    public decimal? StopLossPrice(string symbol) => Find(symbol)?.AveragePrice * (1 - SellAt);
 
     /// <summary>Null without a position.</summary>
-    public decimal? StopLossPrice(string symbol) => Find(symbol)?.AveragePrice * (1 - _limits.StopLoss);
-
-    /// <summary>Null without a position.</summary>
-    public decimal? TakeProfitPrice(string symbol) => Find(symbol)?.AveragePrice * (1 + _limits.TakeProfit);
-
-    /// <param name="peak">The highest price since the purchase.</param>
-    public decimal TrailingStopPrice(decimal peak) => peak * (1 - _limits.TrailingStop);
+    public decimal? TakeProfitPrice(string symbol) => Find(symbol)?.AveragePrice * (1 + SellAt);
 }
