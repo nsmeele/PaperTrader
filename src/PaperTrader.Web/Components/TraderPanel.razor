@@ -4,7 +4,7 @@
 <section class="team">
     <header class="heading">
         <h2>@L["Day trader"]</h2>
-        <button class="@(Snapshot.Trader ? "" : "primary")" disabled="@_busy" @onclick="Switch">@(Snapshot.Trader ? L["Stop the day trader"] : L["Start the day trader"])</button>
+        <button class="@(Snapshot.Trader ? "" : "primary")" disabled="@_command.Busy" @onclick="Switch">@(Snapshot.Trader ? L["Stop the day trader"] : L["Start the day trader"])</button>
     </header>
     @if (Snapshot.Trader)
     {
@@ -20,9 +20,9 @@
         @Terms
     }
     <div role="status">
-        @if (_error is not null)
+        @if (_command.Notice is { } n)
         {
-            <p class="message bad">@_error</p>
+            <p class="message bad">@n.Text</p>
         }
     </div>
 
@@ -30,7 +30,7 @@
     {
         var watched = Snapshot.Instruments.Where(i => i.ByTrader).ToList();
         var held = watched.Where(i => i.Position is not null).OrderByDescending(i => i.Value).ToList();
-        var others = watched.Except(held).OrderByDescending(i => i.BotStatus == BotStatus.WantsToBuy).ToList();
+        var others = watched.Except(held).OrderByDescending(i => i.Bot!.Status == BotStatus.WantsToBuy).ToList();
 
         <h3>@L["Bought by the day trader"]</h3>
         @if (held.Count == 0)
@@ -54,21 +54,13 @@
 @code {
     [Parameter, EditorRequired] public required EngineSnapshot Snapshot { get; set; }
 
-    private string? _error;
-    private bool _busy;
+    private readonly Command _command = new();
 
     private RenderFragment Rule =>
-        @<p>@L["Watches everything you have no bot or position in. It buys when a price closes higher than in the past 55 trading days, and sells at {0} profit or at {0} loss.", Format.PercentShort(Snapshot.SellAt)]</p>;
+        @<p>@L["Watches everything you have no bot or position in. It buys when a price closes higher than in the past {1} trading days, and sells at {0} profit or at {0} loss.", Format.PercentShort(Snapshot.SellAt), TradingEngine.TraderDays]</p>;
 
     private RenderFragment Terms =>
-        @<p class="muted">@L["It puts up to 5% of your account into one thing. It decides once a day whether to buy and trades little, because every order costs money. In a test on past prices it did not earn more than simply holding everything, but its falls were smaller. If you stop it, what it bought stays yours and nobody watches it anymore."]</p>;
+        @<p class="muted">@L["It puts up to {0} of your account into one thing. It decides once a day whether to buy and trades little, because every order costs money. In a test on past prices it did not earn more than simply holding everything, but its falls were smaller. If you stop it, what it bought stays yours and nobody watches it anymore.", Format.PercentShort(TradingEngine.Limits.TraderShare)]</p>;
 
-    private async Task Switch()
-    {
-        if (_busy) return;
-        (_busy, _error) = (true, null);
-        try { await Engine.SetTraderAsync(!Snapshot.Trader); }
-        catch (OrderRejectedException e) { _error = L[e.Template, e.Values]; }
-        finally { _busy = false; }
-    }
+    private Task Switch() => _command.RunAsync(L, () => Engine.SetTraderAsync(!Snapshot.Trader));
 }

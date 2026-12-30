@@ -13,12 +13,17 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     public const decimal StartCapital = 10_000;
     public const decimal SmallestBotOrder = 50;
     private static readonly TimeSpan ValueInterval = TimeSpan.FromMinutes(5);
-    private static readonly RiskLimits Limits = new();
+    public static readonly RiskLimits Limits = new();
+    public static readonly CostModel Costs = new();
+    private static readonly Breakout Trader = (Breakout)StrategyCatalog.Get("breakout").Default;
 
     /// <summary>
     /// When the day trader buys any of the things it watches. It decides on days, so it trades little and costs stay low.
     /// </summary>
-    public static readonly string TraderRule = StrategyCatalog.Get("breakout").Default.Name;
+    public static readonly string TraderRule = Trader.Name;
+
+    /// <summary>The day trader buys when a price closes higher than in this many days before.</summary>
+    public static readonly int TraderDays = Trader.Days;
 
     /// <summary>The profits and losses the user can let the bots sell at.</summary>
     public static readonly IReadOnlyList<decimal> SellChoices = [0.01m, 0.02m, 0.03m, 0.05m, 0.10m, 0.20m];
@@ -291,7 +296,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
             LogCheck(symbol, bot, BotEventKind.Paused);
             return;
         }
-        var amount = bot.ByTrader ? TraderBudget(symbol) : _portfolio.MaxBuyAmount(symbol, _prices);
+        var amount = Budget(symbol, bot);
         if (amount < SmallestBotOrder)
         {
             LogCheck(symbol, bot, BotEventKind.NoCash);
@@ -301,9 +306,12 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
         Commit(bought, Event(symbol, bot, BotEventKind.Bought, bought));
     }
 
-    /// <summary>The most the day trader puts into one instrument.</summary>
-    private decimal TraderBudget(string symbol) =>
-        Math.Min(_portfolio.MaxBuyAmount(symbol, _prices), Math.Floor(_portfolio.Equity(_prices) * Limits.TraderShare * 100) / 100);
+    /// <summary>What a bot can spend on this now. The day trader keeps its positions small.</summary>
+    private decimal Budget(string symbol, BotState bot)
+    {
+        var most = _portfolio.MaxBuyAmount(symbol, _prices);
+        return bot.ByTrader ? Math.Min(most, Math.Floor(_portfolio.Equity(_prices) * Limits.TraderShare * 100) / 100) : most;
+    }
 
     /// <summary>How a sale is logged and stored. Null when the bot doesn't sell.</summary>
     private static (BotEventKind Kind, string Reason)? Sale(BotMove move) => move switch
@@ -405,7 +413,7 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
     // Helpers.
 
     private static Portfolio NewPortfolio(decimal cash, IEnumerable<Position> positions, decimal? sellAt = null) =>
-        new(cash, positions, new CostModel(), Limits) { SellAt = sellAt ?? Limits.SellAt };
+        new(cash, positions, Costs, Limits) { SellAt = sellAt ?? Limits.SellAt };
     private AccountState State() => new(_portfolio.Cash, [.. _portfolio.Positions], _bots, _day, _trader, _portfolio.SellAt);
     private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZone).DateTime);
     private bool DayStarted => _day?.Date == Today;
@@ -432,32 +440,35 @@ public sealed class TradingEngine(AccountStore store, TimeProvider clock, ILogge
 
     private InstrumentView View(Instrument instrument)
     {
-        var update = _updates.GetValueOrDefault(instrument.Symbol);
-        var position = _portfolio.Find(instrument.Symbol);
+        var symbol = instrument.Symbol;
+        var update = _updates.GetValueOrDefault(symbol);
+        var position = _portfolio.Find(symbol);
         var value = position is null ? 0 : position.Quantity * (update?.Quote.Price ?? position.AveragePrice);
-        var held = position is not null;
-        var limits = _portfolio.SellLimits(instrument.Symbol);
-        var bot = _bots.GetValueOrDefault(instrument.Symbol);
-        var view = bot is null ? null : _signals.Look(instrument.Symbol, bot.Strategy);
         return new InstrumentView(
             instrument, update?.Quote,
             update?.Reference is > 0 and var reference ? update.Quote.Price / reference - 1 : null,
             update is not null && IsFresh(update.Quote),
             position, value, position is null ? 0 : value - _portfolio.CostOf(position),
-            _portfolio.MaxBuyAmount(instrument.Symbol, _prices),
-            bot?.Strategy, bot is null ? null : Status(bot, view?.WantsToBuy, limits, update?.Quote.Price),
-            view,
-            bot is null ? null : limits?.StopLoss,
-            // A blocked bot first has to wait for its signal to drop.
-            held || bot is null or { Blocked: true } || view is null ? null : _signals.FindTrigger(instrument.Symbol, view.Strategy))
+            _portfolio.MaxBuyAmount(symbol, _prices),
+            _bots.TryGetValue(symbol, out var bot) ? Info(symbol, bot, update?.Quote.Price) : null)
         {
             SellAt = _portfolio.SellAt,
-            ByTrader = bot is { ByTrader: true },
-            TraderBudget = bot is { ByTrader: true } ? TraderBudget(instrument.Symbol) : null,
-            TakeProfitPrice = bot is null ? null : limits?.TakeProfit,
-            ProfitAtTakeProfit = bot is null ? null : _portfolio.ProfitAt(instrument.Symbol, limits?.TakeProfit),
-            ProfitAtStopLoss = bot is null ? null : _portfolio.ProfitAt(instrument.Symbol, limits?.StopLoss),
-            Checked = bot is not null && _checked.TryGetValue(instrument.Symbol, out var time) ? time : null,
+        };
+    }
+
+    private BotInfo Info(string symbol, BotState bot, decimal? price)
+    {
+        var view = _signals.Look(symbol, bot.Strategy);
+        var limits = _portfolio.SellLimits(symbol);
+        return new BotInfo(bot.Strategy, Status(bot, view?.WantsToBuy, limits, price), bot.ByTrader, Budget(symbol, bot))
+        {
+            View = view,
+            // A blocked bot first has to wait for its signal to drop.
+            Trigger = limits is not null || bot.Blocked || view is null ? null : _signals.FindTrigger(symbol, view.Strategy),
+            Sale = limits is { StopLoss: { } low, TakeProfit: { } high }
+                && _portfolio.ProfitAt(symbol, low) is { } loss && _portfolio.ProfitAt(symbol, high) is { } profit
+                ? new SellPlan(low, high, loss, profit) : null,
+            Checked = _checked.TryGetValue(symbol, out var time) ? time : null,
         };
     }
 

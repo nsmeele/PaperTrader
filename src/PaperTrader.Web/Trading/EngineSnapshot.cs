@@ -27,48 +27,51 @@ public static class OrderReason
         reason is not (StopLoss or TakeProfit or TrailingStop) && reason.StartsWith(Bot, StringComparison.Ordinal) ? reason[Bot.Length..] : null;
 }
 
+/// <summary>Where a bot sells what it holds, and what that earns with all costs included. The loss is negative.</summary>
+public sealed record SellPlan(decimal StopLoss, decimal TakeProfit, decimal ProfitAtStopLoss, decimal ProfitAtTakeProfit);
+
+/// <summary>The bot on an instrument.</summary>
+/// <param name="ByTrader">Whether the day trader placed it, instead of the user.</param>
+/// <param name="Budget">What it can spend on this now.</param>
+public sealed record BotInfo(string Strategy, BotStatus Status, bool ByTrader, decimal Budget)
+{
+    /// <summary>Null when there is no reliable signal.</summary>
+    public BotView? View { get; init; }
+
+    /// <summary>The price at which it buys; null when it holds something, or when no realistic price would make it buy.</summary>
+    public Trigger? Trigger { get; init; }
+
+    /// <summary>Null when it holds nothing.</summary>
+    public SellPlan? Sale { get; init; }
+
+    /// <summary>When it last looked at a fresh price; null if it hasn't since the app started.</summary>
+    public DateTimeOffset? Checked { get; init; }
+
+    /// <summary>The price it is waiting for: to buy, or to sell with a profit.</summary>
+    public decimal? Goal => Sale?.TakeProfit ?? (decimal?)Trigger?.Price;
+
+    /// <summary>Whether it decides on hours instead of days.</summary>
+    public bool Hourly => StrategyCatalog.Find(Strategy) is { Hourly: true };
+}
+
+/// <param name="Bot">Null when no bot looks after it.</param>
 public sealed record InstrumentView(
     Instrument Instrument, Quote? Quote, decimal? DayChange, bool CanTrade,
-    Position? Position, decimal Value, decimal Profit, decimal MaxBuy, string? Bot, BotStatus? BotStatus,
-    BotView? BotView, decimal? StopLossPrice, Trigger? Trigger)
+    Position? Position, decimal Value, decimal Profit, decimal MaxBuy, BotInfo? Bot)
 {
     /// <summary>What the position cost, buying fee included.</summary>
     public decimal Paid => Value - Profit;
 
-    /// <summary>The price at which the bot sells with a profit; null when it holds nothing.</summary>
-    public decimal? TakeProfitPrice { get; init; }
+    public double ProfitShare => Paid > 0 ? (double)(Profit / Paid) : 0;
 
     /// <summary>The profit and the loss at which bots sell, as a fraction.</summary>
     public decimal SellAt { get; init; } = new RiskLimits().SellAt;
 
-    /// <summary>What the bot earns by selling at <see cref="TakeProfitPrice"/>, all costs included.</summary>
-    public decimal? ProfitAtTakeProfit { get; init; }
-
-    /// <summary>The same for <see cref="StopLossPrice"/>, so negative.</summary>
-    public decimal? ProfitAtStopLoss { get; init; }
-
-    /// <summary>The price the bot is waiting for: to buy, or to sell with a profit.</summary>
-    public decimal? Goal => Position is null ? (decimal?)Trigger?.Price : TakeProfitPrice;
-
-    /// <summary>Whether the day trader placed the bot, instead of the user.</summary>
-    public bool ByTrader { get; init; }
+    /// <summary>Whether the day trader watches or holds this.</summary>
+    public bool ByTrader => Bot is { ByTrader: true };
 
     /// <summary>A bot the user started, or a position of the day trader. Merely being watched by it doesn't count.</summary>
     public bool InBotHands => Bot is not null && (!ByTrader || Position is not null);
-
-    /// <summary>Whether the bot decides on hours instead of days.</summary>
-    public bool Hourly => Bot is not null && StrategyCatalog.Find(Bot) is { Hourly: true };
-
-    /// <summary>The most the day trader spends on this; null for other bots.</summary>
-    public decimal? TraderBudget { get; init; }
-
-    /// <summary>What the bot can spend on this now.</summary>
-    public decimal BotBudget => TraderBudget ?? MaxBuy;
-
-    /// <summary>When the bot last looked at a fresh price; null if it hasn't since the app started.</summary>
-    public DateTimeOffset? Checked { get; init; }
-
-    public double ProfitShare => Paid > 0 ? (double)(Profit / Paid) : 0;
 }
 
 /// <summary>Immutable picture of the account; safe to read from any thread.</summary>

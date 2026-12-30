@@ -20,7 +20,7 @@ else
 
     @if (s.BuyingPaused)
     {
-        <p class="message" role="status">@L["The account is down 5% or more today, so there will be no more buying until tomorrow. You can still sell."]</p>
+        <p class="message" role="status">@L["The account is down {0} or more today, so there will be no more buying until tomorrow. You can still sell.", Format.PercentShort(TradingEngine.Limits.MaxDailyLoss)]</p>
     }
 
         <div class="filters">

@@ -44,7 +44,7 @@ public sealed class HourFeed(IHistoryProvider history, TradingEngine engine, ILo
         engine.OnCandles(symbol, await history.GetHoursAsync(symbol, all: false, ct));
 
     private static bool NeedsHours(TradingEngine engine, Instrument instrument) =>
-        engine.Snapshot?.Instruments.FirstOrDefault(i => i.Instrument == instrument) is { Hourly: true };
+        engine.Snapshot?.Instruments.FirstOrDefault(i => i.Instrument == instrument) is { Bot.Hourly: true };
 }
 
 /// <summary>Passes the live prices of every source on to the engine, and reconnects when a source stops.</summary>

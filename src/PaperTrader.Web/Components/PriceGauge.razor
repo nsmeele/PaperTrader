@@ -4,8 +4,8 @@
 
 @if (View is { Quote: { } quote, Position: { } position })
 {
-    var low = View.StopLossPrice ?? position.AveragePrice * (1 - View.SellAt);
-    var high = View.TakeProfitPrice ?? position.AveragePrice * (1 + View.SellAt);
+    var low = View.Bot?.Sale?.StopLoss ?? position.AveragePrice * (1 - View.SellAt);
+    var high = View.Bot?.Sale?.TakeProfit ?? position.AveragePrice * (1 + View.SellAt);
     var track = PriceTrack.Held(quote.Price, position.AveragePrice, low, high);
     <div class="gauge @(track.Now < track.Middle ? "loss" : "gain")" aria-hidden="true">
         @Scale(track)
@@ -15,7 +15,7 @@
         }
     </div>
 }
-else if (View is { Quote: { } now, Trigger: { } trigger })
+else if (View is { Quote: { } now, Bot.Trigger: { } trigger })
 {
     <div class="gauge buying" aria-hidden="true">
         @Scale(PriceTrack.Buying(now.Price, (decimal)trigger.Price))

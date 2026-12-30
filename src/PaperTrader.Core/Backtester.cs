@@ -1,7 +1,9 @@
 namespace PaperTrader.Core;
 
-public sealed record BacktestOptions(double StartCapital = 10_000, CostModel? Costs = null, double? StopLoss = null, double? TakeProfit = null)
+public sealed record BacktestOptions(double StartCapital = BacktestOptions.DefaultCapital, CostModel? Costs = null, double? StopLoss = null, double? TakeProfit = null)
 {
+    public const double DefaultCapital = 10_000;
+
     /// <summary>Sells at the same profit and loss, as the bots do.</summary>
     public static BacktestOptions LikeBots(decimal sellAt) => new(StopLoss: (double)sellAt, TakeProfit: (double)sellAt);
 

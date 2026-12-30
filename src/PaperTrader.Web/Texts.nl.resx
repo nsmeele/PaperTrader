@@ -14,7 +14,7 @@
   <data name="and buy. It's pretend money, so you can't lose anything real." xml:space="preserve"><value>en koop. Het is nepgeld, dus je kunt niets echt verliezen.</value></data>
   <data name="Watch what it does." xml:space="preserve"><value>Kijk wat het doet.</value></data>
   <data name="Sell whenever its exchange is open." xml:space="preserve"><value>Verkopen kan zodra de beurs open is.</value></data>
-  <data name="The account is down 5% or more today, so there will be no more buying until tomorrow. You can still sell." xml:space="preserve"><value>Je rekening staat vandaag 5% of meer lager. Kopen kan daarom pas morgen weer. Verkopen kan nog wel.</value></data>
+  <data name="The account is down {0} or more today, so there will be no more buying until tomorrow. You can still sell." xml:space="preserve"><value>Je rekening staat vandaag {0} of meer lager. Kopen kan daarom pas morgen weer. Verkopen kan nog wel.</value></data>
   <data name="Cash" xml:space="preserve"><value>Vrij geld</value></data>
   <data name="What you can buy" xml:space="preserve"><value>Wat je kunt kopen</value></data>
   <data name="Name" xml:space="preserve"><value>Naam</value></data>
@@ -51,7 +51,7 @@
   <data name="Max" xml:space="preserve"><value>Max</value></data>
   <data name="You can buy up to {0}. Costs are about {1} per {2}." xml:space="preserve"><value>Je kunt kopen tot {0}. De kosten zijn ongeveer {1} per {2}.</value></data>
   <data name="You have no cash left. Sell something first." xml:space="preserve"><value>Je hebt geen vrij geld meer. Verkoop eerst iets.</value></data>
-  <data name="This position is already at the limit of 25% of your account." xml:space="preserve"><value>Hier zit al het maximum van 25% van je rekening in.</value></data>
+  <data name="This position is already at the limit of {0} of your account." xml:space="preserve"><value>Hier zit al het maximum van {0} van je rekening in.</value></data>
   <data name="Buy {0}" xml:space="preserve"><value>{0} kopen</value></data>
   <data name="Let a bot do it for me" xml:space="preserve"><value>Laat een bot het doen</value></data>
   <data name="A bot is trading this for you" xml:space="preserve"><value>Een bot handelt hierin voor je</value></data>
@@ -97,7 +97,7 @@
   <data name="Orders" xml:space="preserve"><value>Aantal orders</value></data>
   <data name="Costs" xml:space="preserve"><value>Kosten</value></data>
   <data name="The rule, on the first 70%" xml:space="preserve"><value>De regel, op de eerste 70%</value></data>
-  <data name="Costs: 0.1% per order plus 0.05% slippage. The last row is flattering, because the version was chosen on that period." xml:space="preserve"><value>Kosten: 0,1% per order plus 0,05% prijsverschil bij de uitvoering. De laatste rij valt te gunstig uit, omdat de versie op die periode is gekozen.</value></data>
+  <data name="Costs: {0} per order plus {1} slippage. The last row is flattering, because the version was chosen on that period." xml:space="preserve"><value>Kosten: {0} per order plus {1} prijsverschil bij de uitvoering. De laatste rij valt te gunstig uit, omdat de versie op die periode is gekozen.</value></data>
   <data name="Let a bot follow this rule for {0}" xml:space="preserve"><value>Laat een bot deze regel volgen voor {0}</value></data>
   <data name="There is too little price history for a meaningful test (less than about three years)." xml:space="preserve"><value>Er is te weinig koersgeschiedenis voor een zinvolle test (minder dan ongeveer drie jaar).</value></data>
   <data name="The price history couldn't be loaded. Try again later." xml:space="preserve"><value>De koersgeschiedenis kon niet worden geladen. Probeer het later opnieuw.</value></data>
@@ -155,7 +155,7 @@
   <data name="There is no price for this one yet." xml:space="preserve"><value>Hier is nog geen prijs voor.</value></data>
   <data name="This price is out of date. The market is probably closed." xml:space="preserve"><value>Deze prijs is verouderd. De beurs is waarschijnlijk dicht.</value></data>
   <data name="There is no fresh price now, probably because the exchange is closed." xml:space="preserve"><value>Er is nu geen actuele prijs, waarschijnlijk omdat de beurs dicht is.</value></data>
-  <data name="Buying is paused until tomorrow, because the account is down 5% or more today." xml:space="preserve"><value>Kopen kan pas morgen weer, omdat je rekening vandaag 5% of meer lager staat.</value></data>
+  <data name="Buying is paused until tomorrow, because the account is down {0} or more today." xml:space="preserve"><value>Kopen kan pas morgen weer, omdat je rekening vandaag {0} of meer lager staat.</value></data>
   <data name="There is too little cash for an order." xml:space="preserve"><value>Er is te weinig vrij geld voor een order.</value></data>
   <data name="Score from 0 (fell a lot) to 100 (rose a lot): {0}." xml:space="preserve"><value>Score van 0 (sterk gedaald) tot 100 (sterk gestegen): {0}.</value></data>
   <data name="It buys when the score is below {0}." xml:space="preserve"><value>Hij koopt als de score lager is dan {0}.</value></data>
@@ -300,12 +300,12 @@
   <data name="It sells everything at {0} profit or at {0} loss, whichever comes first. It checks this at every new price." xml:space="preserve"><value>Hij verkoopt alles bij {0} winst of bij {0} verlies, wat het eerst komt. Hij kijkt hiernaar bij elke nieuwe prijs.</value></data>
   <data name="After buying, it sells at {0} profit or at {0} loss." xml:space="preserve"><value>Na het kopen verkoopt hij bij {0} winst of bij {0} verlies.</value></data>
   <data name="{0} is closest to selling with profit: the price still has to go {1}." xml:space="preserve"><value>{0} is het dichtst bij verkopen met winst: de prijs moet nog {1}.</value></data>
-  <data name="Watches everything you have no bot or position in. It buys when a price closes higher than in the past 55 trading days, and sells at {0} profit or at {0} loss." xml:space="preserve"><value>Let op alles waar je zelf geen bot of bezit in hebt. Hij koopt als een prijs hoger sluit dan in de afgelopen 55 handelsdagen, en verkoopt bij {0} winst of bij {0} verlies.</value></data>
-  <data name="A bot buys and sells for you while this app is running. It uses up to 25% of your account." xml:space="preserve"><value>Een bot koopt en verkoopt voor je zolang deze app draait. Hij gebruikt hooguit 25% van je rekening.</value></data>
+  <data name="Watches everything you have no bot or position in. It buys when a price closes higher than in the past {1} trading days, and sells at {0} profit or at {0} loss." xml:space="preserve"><value>Let op alles waar je zelf geen bot of bezit in hebt. Hij koopt als een prijs hoger sluit dan in de afgelopen {1} handelsdagen, en verkoopt bij {0} winst of bij {0} verlies.</value></data>
+  <data name="A bot buys and sells for you while this app is running. It uses up to {0} of your account." xml:space="preserve"><value>Een bot koopt en verkoopt voor je zolang deze app draait. Hij gebruikt hooguit {0} van je rekening.</value></data>
   <data name="When to buy" xml:space="preserve"><value>Wanneer kopen</value></data>
   <data name="The rule decides when to buy. Selling happens at {0} profit or at {0} loss, just like the bots do." xml:space="preserve"><value>De regel bepaalt wanneer er wordt gekocht. Verkopen gebeurt bij {0} winst of bij {0} verlies, net als bij de bots.</value></data>
   <data name="Selling is an estimate: the test only knows the highest and lowest price of each day or hour, not which came first." xml:space="preserve"><value>Het verkopen is een schatting: de test kent alleen de hoogste en laagste prijs van elke dag of elk uur, niet welke het eerst kwam.</value></data>
-  <data name="It puts up to 5% of your account into one thing. It decides once a day whether to buy and trades little, because every order costs money. In a test on past prices it did not earn more than simply holding everything, but its falls were smaller. If you stop it, what it bought stays yours and nobody watches it anymore." xml:space="preserve"><value>Hij stopt hooguit 5% van je rekening in één item. Hij beslist één keer per dag of hij koopt en handelt weinig, want elke order kost geld. In een test op oude koersen verdiende hij niet meer dan alles gewoon vasthouden, maar waren de dalingen kleiner. Stop je hem, dan blijft wat hij kocht van jou en let er niemand meer op.</value></data>
+  <data name="It puts up to {0} of your account into one thing. It decides once a day whether to buy and trades little, because every order costs money. In a test on past prices it did not earn more than simply holding everything, but its falls were smaller. If you stop it, what it bought stays yours and nobody watches it anymore." xml:space="preserve"><value>Hij stopt hooguit {0} van je rekening in één item. Hij beslist één keer per dag of hij koopt en handelt weinig, want elke order kost geld. In een test op oude koersen verdiende hij niet meer dan alles gewoon vasthouden, maar waren de dalingen kleiner. Stop je hem, dan blijft wat hij kocht van jou en let er niemand meer op.</value></data>
   <data name="Buys if the price stays at about {0} or lower for {1}." xml:space="preserve"><value>Koopt als de prijs {1} op ongeveer {0} of lager blijft.</value></data>
   <data name="Price checked at {0}" xml:space="preserve"><value>Prijs bekeken om {0}</value></data>
   <data name="Waiting for a new price to check" xml:space="preserve"><value>Wacht op een nieuwe prijs om te bekijken</value></data>
@@ -321,7 +321,7 @@
   <data name="When the bots sell" xml:space="preserve"><value>Wanneer de bots verkopen</value></data>
   <data name="Sell at this profit or loss" xml:space="preserve"><value>Verkoop bij deze winst of dit verlies</value></data>
   <data name="All bots sell at {0} profit or at {0} loss, whichever comes first. A change counts right away, also for what they hold now." xml:space="preserve"><value>Alle bots verkopen bij {0} winst of bij {0} verlies, wat het eerst komt. Een wijziging telt meteen, ook voor wat ze nu bezitten.</value></data>
-  <data name="A smaller percentage means selling sooner, with smaller amounts. Buying and selling together cost about 0.3%, so at 1% nearly a third of your profit goes to costs." xml:space="preserve"><value>Bij een kleiner percentage verkopen ze eerder, met kleinere bedragen. Kopen en verkopen kost samen ongeveer 0,3%, dus bij 1% gaat bijna een derde van je winst op aan kosten.</value></data>
+  <data name="A smaller percentage means selling sooner, with smaller amounts. Buying and selling together cost about {0}, so at {1} about {2} of your profit goes to costs." xml:space="preserve"><value>Bij een kleiner percentage verkopen ze eerder, met kleinere bedragen. Kopen en verkopen kost samen ongeveer {0}, dus bij {1} gaat ongeveer {2} van je winst op aan kosten.</value></data>
   <data name="The dot is the price now, the middle is what you paid. Right of the middle is profit, left is loss." xml:space="preserve"><value>De stip is de prijs nu, het midden is wat je betaalde. Rechts van het midden is winst, links is verlies.</value></data>
   <data name="Left: sells with a loss" xml:space="preserve"><value>Links: verkoopt met verlies</value></data>
   <data name="Middle: what was paid" xml:space="preserve"><value>Midden: wat er betaald is</value></data>

@@ -15,6 +15,7 @@ public sealed record MovingAverageCross(int Fast, int Slow) : IStrategy
 
     public string Name => $"Moving averages {Fast}/{Slow}";
     public int Warmup => Slow;
+    public bool MovesSlowly => true;
     public Reading Read(ReadOnlySpan<double> closes) => new(Indicators.Average(closes[^Fast..]), Indicators.Average(closes[^Slow..]));
     public bool WantsToBuy(ReadOnlySpan<double> closes) => Read(closes) is var (fast, slow) && fast > slow;
 }

@@ -16,7 +16,7 @@ dotnet run --project src/PaperTrader.Web --launch-profile http
 
 Then head to http://localhost:5039. If you use Rider, pick the `PaperTrader.Web: http` run configuration.
 
-Run the tests with `dotnet test`.
+Run the tests with `dotnet test`. The .NET analyzers run with every build; CI fails on any warning, which you can check with `dotnet build --no-incremental -warnaserror`.
 
 ## What's inside
 
@@ -86,7 +86,7 @@ So no bot is proven to earn money. Selling at 10% profit is easy to follow, but 
 
 Every sale also adds a row to the `Trades` table: when and for how much it was bought and sold, by which rule, on which numbers, and why it was sold. It is meant for training bots later, and stays when you start again with a fresh account.
 
-The database is created on first run. There are no migrations, so if you change the data model, delete the file and start afresh.
+The database is created on first run. There are no EF migrations: `Web/Trading/DatabaseUpgrade` brings older databases up to date at every start. If you change the data model, add a step there.
 
 ## Worth knowing
 

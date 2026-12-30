@@ -7,16 +7,16 @@
         <div class="chips" role="group" aria-label="@L["Sell at this profit or loss"]">
             @foreach (var choice in TradingEngine.SellChoices)
             {
-                <button aria-pressed="@(choice == Snapshot.SellAt ? "true" : "false")" disabled="@_busy" @onclick="() => Pick(choice)">@Format.PercentShort(choice)</button>
+                <button aria-pressed="@(choice == Snapshot.SellAt ? "true" : "false")" disabled="@_command.Busy" @onclick="() => Pick(choice)">@Format.PercentShort(choice)</button>
             }
         </div>
     </header>
     <p>@L["All bots sell at {0} profit or at {0} loss, whichever comes first. A change counts right away, also for what they hold now.", Format.PercentShort(Snapshot.SellAt)]</p>
-    <p class="muted">@L["A smaller percentage means selling sooner, with smaller amounts. Buying and selling together cost about 0.3%, so at 1% nearly a third of your profit goes to costs."]</p>
+    <p class="muted">@L["A smaller percentage means selling sooner, with smaller amounts. Buying and selling together cost about {0}, so at {1} about {2} of your profit goes to costs.", Format.PercentShort(RoundTrip), Format.PercentShort(Smallest), Format.PercentShort(RoundTrip / Smallest)]</p>
     <div role="status">
-        @if (_error is not null)
+        @if (_command.Notice is { } n)
         {
-            <p class="message bad">@_error</p>
+            <p class="message bad">@n.Text</p>
         }
     </div>
 </section>
@@ -24,15 +24,10 @@
 @code {
     [Parameter, EditorRequired] public required EngineSnapshot Snapshot { get; set; }
 
-    private string? _error;
-    private bool _busy;
+    private static decimal RoundTrip => 2 * (decimal)(TradingEngine.Costs.Fee + TradingEngine.Costs.Slippage);
+    private static decimal Smallest => TradingEngine.SellChoices.Min();
 
-    private async Task Pick(decimal choice)
-    {
-        if (_busy) return;
-        (_busy, _error) = (true, null);
-        try { await Engine.SetSellAtAsync(choice); }
-        catch (OrderRejectedException e) { _error = L[e.Template, e.Values]; }
-        finally { _busy = false; }
-    }
+    private readonly Command _command = new();
+
+    private Task Pick(decimal choice) => _command.RunAsync(L, () => Engine.SetSellAtAsync(choice));
 }

@@ -36,7 +36,7 @@ public sealed class BotTextTests : IDisposable
     [Fact]
     public void Plan_of_a_bot_that_bought_is_one_profit_and_one_loss()
     {
-        var view = View(BotStatus.Invested, true, 2500) with { StopLossPrice = 90, TakeProfitPrice = 110, ProfitAtTakeProfit = 97.2m, ProfitAtStopLoss = -102.4m };
+        var view = View(BotStatus.Invested, true, 2500, b => b with { Sale = new SellPlan(90, 110, -102.4m, 97.2m) });
         Assert.Equal("Sells at about €97 profit (price €110.00), or at about €102 loss (price €90.00).", BotText.Plan(_texts, view));
         Assert.Equal(BotText.Status(_texts, BotStatus.Blocked), BotText.Plan(_texts, View(BotStatus.Blocked, true, 2500)));
     }
@@ -69,7 +69,7 @@ public sealed class BotTextTests : IDisposable
     [InlineData(90, true, "")]
     [InlineData(110, false, "")]
     public void To_go_says_how_far_the_price_still_has_to_move(double trigger, bool above, string expected) =>
-        Assert.Equal(expected, BotText.ToGo(_texts, View(BotStatus.Waiting, true, 2500) with { Quote = new Quote("ASML.AS", 100, default), Trigger = new Trigger(trigger, 1, above) }));
+        Assert.Equal(expected, BotText.ToGo(_texts, View(BotStatus.Waiting, true, 2500, b => b with { Trigger = new Trigger(trigger, 1, above) }) with { Quote = new Quote("ASML.AS", 100, default) }));
 
     [Fact]
     public void Every_status_has_its_own_text()
@@ -101,7 +101,7 @@ public sealed class BotTextTests : IDisposable
     public void Last_check_shows_the_time_or_that_it_is_not_looking()
     {
         var time = new DateTimeOffset(2026, 6, 10, 12, 0, 5, TimeSpan.Zero); // two hours later in Amsterdam
-        string Check(bool canTrade, DateTimeOffset? at) => BotText.LastCheck(_texts, View(BotStatus.Waiting, canTrade, 50) with { Checked = at });
+        string Check(bool canTrade, DateTimeOffset? at) => BotText.LastCheck(_texts, View(BotStatus.Waiting, canTrade, 50, b => b with { Checked = at }));
         Assert.Equal("Price checked at 14:00:05", Check(true, time));
         Assert.Equal("", Check(true, null));
         Assert.StartsWith("Not checking now, no new prices. Last time: 10 Jun", Check(false, time));
@@ -128,6 +128,9 @@ public sealed class BotTextTests : IDisposable
         Assert.Null(OrderReason.StrategyOf(OrderReason.TrailingStop));
     }
 
-    private static InstrumentView View(BotStatus status, bool canTrade, decimal maxBuy) =>
-        new(Instrument.All[0], null, null, canTrade, null, 0, 0, maxBuy, "Breakout 55/20", status, null, null, null);
+    private static InstrumentView View(BotStatus status, bool canTrade, decimal maxBuy, Func<BotInfo, BotInfo>? change = null)
+    {
+        var bot = new BotInfo("Breakout 55/20", status, ByTrader: false, Budget: maxBuy);
+        return new(Instrument.All[0], null, null, canTrade, null, 0, 0, maxBuy, change?.Invoke(bot) ?? bot);
+    }
 }

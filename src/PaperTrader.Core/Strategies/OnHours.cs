@@ -9,6 +9,7 @@ public sealed record OnHours(IStrategy Rule) : IStrategy
     public int Warmup => Rule.Warmup;
     public bool BuysOnFall => Rule.BuysOnFall;
     public bool Hourly => true;
+    public bool MovesSlowly => Rule.MovesSlowly;
     public bool WantsToBuy(ReadOnlySpan<double> closes) => Rule.WantsToBuy(closes);
     public Reading Read(ReadOnlySpan<double> closes) => Rule.Read(closes);
 }

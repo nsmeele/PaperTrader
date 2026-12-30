@@ -42,7 +42,7 @@ else
 
     @if (s.BuyingPaused)
     {
-        <p class="message" role="status">@L["The account is down 5% or more today, so there will be no more buying until tomorrow. You can still sell."]</p>
+        <p class="message" role="status">@L["The account is down {0} or more today, so there will be no more buying until tomorrow. You can still sell.", Format.PercentShort(TradingEngine.Limits.MaxDailyLoss)]</p>
     }
 
     @if (fresh)
@@ -187,20 +187,20 @@ else
         @if (_confirmReset)
         {
             <span>@L["This clears all positions, bots and orders. You can't undo it. The results of finished trades are kept, to train bots on later."]</span>
-            <button class="danger" disabled="@_busy" @onclick="Reset">@L["Clear everything"]</button>
+            <button class="danger" disabled="@_command.Busy" @onclick="Reset">@L["Clear everything"]</button>
             <button @onclick="() => _confirmReset = false">@L["Cancel"]</button>
         }
         else
         {
             <button class="quiet" @onclick="() => _confirmReset = true">@L["Start again with {0}", Format.EuroShort((double)TradingEngine.StartCapital)]</button>
         }
-        <span role="status">@_notice</span>
+        <span role="status">@_command.Notice?.Text</span>
     </section>
 }
 
 @code {
-    private string? _notice;
-    private bool _busy, _confirmReset;
+    private readonly Command _command = new();
+    private bool _confirmReset;
 
     private string PlacedBy(string reason) => reason switch
     {
@@ -216,16 +216,9 @@ else
 
     private static string Share(decimal part, decimal whole) => whole > 0 ? Format.Percent((double)(part / whole)) : "";
 
-    private async Task Reset()
+    private Task Reset()
     {
-        if (_busy) return;
-        (_busy, _confirmReset, _notice) = (true, false, null);
-        try
-        {
-            await Engine.ResetAsync();
-            _notice = L["Your account has been reset."];
-        }
-        catch (OrderRejectedException e) { _notice = L[e.Template, e.Values]; }
-        finally { _busy = false; }
+        _confirmReset = false;
+        return _command.RunAsync(L, Engine.ResetAsync, () => L["Your account has been reset."]);
     }
 }

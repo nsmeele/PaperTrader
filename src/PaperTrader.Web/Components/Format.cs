@@ -24,7 +24,7 @@ public static class Format
     public static string PriceRough(decimal v) => Math.Abs(v) >= 1000 ? EuroRough(v) : Price(v);
     public static string Percent(double v) => (Math.Round(v, 3) < 0 ? "−" : "") + Math.Abs(v * 100).ToString("N1", Culture) + "%";
     /// <summary>For a round number that was picked.</summary>
-    public static string PercentShort(decimal v) => (v * 100).ToString("0.#", Culture) + "%";
+    public static string PercentShort(decimal v) => (v * 100).ToString("0.##", Culture) + "%";
     public static string PercentSigned(double v) => (Math.Round(v, 3) > 0 ? "+" : "") + Percent(v);
     public static string Number(double v) => (v < 0 ? "−" : "") + Math.Abs(v).ToString("N2", Culture);
     public static string Score(double v) => v.ToString("0.#", Culture);

@@ -39,11 +39,11 @@ public static class BotText
     };
 
     /// <summary>Why a bot that wants to trade hasn't done so yet; empty when nothing is in the way.</summary>
-    public static string Obstacle(IStringLocalizer L, InstrumentView i, bool buyingPaused) => i.BotStatus switch
+    public static string Obstacle(IStringLocalizer L, InstrumentView i, bool buyingPaused) => i.Bot?.Status switch
     {
         BotStatus.WantsToBuy or BotStatus.WantsToSell when !i.CanTrade => L["There is no fresh price now, probably because the exchange is closed."],
-        BotStatus.WantsToBuy when buyingPaused => L["Buying is paused until tomorrow, because the account is down 5% or more today."],
-        BotStatus.WantsToBuy when i.BotBudget < TradingEngine.SmallestBotOrder => L["There is too little cash for an order."],
+        BotStatus.WantsToBuy when buyingPaused => L["Buying is paused until tomorrow, because the account is down {0} or more today.", Format.PercentShort(TradingEngine.Limits.MaxDailyLoss)],
+        BotStatus.WantsToBuy when i.Bot.Budget < TradingEngine.SmallestBotOrder => L["There is too little cash for an order."],
         BotStatus.Blocked => L["The position was sold. The bot only buys again after its rule has first advised against buying."],
         _ => "",
     };
@@ -94,17 +94,17 @@ public static class BotText
     }
 
     /// <summary>At which price the bot buys or sells; its status when there is no such price.</summary>
-    public static string Plan(IStringLocalizer L, InstrumentView i) => i switch
+    public static string Plan(IStringLocalizer L, InstrumentView i) => i.Bot switch
     {
-        { TakeProfitPrice: { } high, ProfitAtTakeProfit: { } profit, StopLossPrice: { } low, ProfitAtStopLoss: { } loss } =>
+        { Sale: var (low, high, loss, profit) } =>
             L["Sells at about {0} profit (price {1}), or at about {2} loss (price {3}).",
                 Format.EuroShort((double)profit), Format.PriceRough(high), Format.EuroShort((double)-loss), Format.PriceRough(low)],
-        { Trigger: { } trigger } => BuyPrice(L, trigger, i.Hourly),
-        _ => Status(L, i.BotStatus),
+        { Trigger: { } trigger, Hourly: var hourly } => BuyPrice(L, trigger, hourly),
+        _ => Status(L, i.Bot?.Status),
     };
 
     /// <summary>When the bot last looked at the price, or why it isn't looking now.</summary>
-    public static string LastCheck(IStringLocalizer L, InstrumentView i) => (i.CanTrade, i.Checked) switch
+    public static string LastCheck(IStringLocalizer L, InstrumentView i) => (i.CanTrade, i.Bot?.Checked) switch
     {
         (true, { } time) => L["Price checked at {0}", Format.Clock(time)],
         (true, null) => "",
@@ -136,8 +136,8 @@ public static class BotText
     /// <summary>How far the price still has to move to the goal; empty without one, or when it is already there.</summary>
     public static string ToGo(IStringLocalizer L, InstrumentView i)
     {
-        if (i is not { Goal: { } goal, Quote: { } quote }) return "";
-        var above = i.Position is not null || i.Trigger!.Above;
+        if (i is not { Bot: { Goal: { } goal } bot, Quote: { } quote }) return "";
+        var above = bot.Sale is not null || bot.Trigger!.Above;
         var change = (double)(goal / quote.Price - 1);
         if (above ? change <= 0 : change >= 0) return "";
         return above ? L["{0} up", Format.Percent(change)] : L["{0} down", Format.Percent(-change)];

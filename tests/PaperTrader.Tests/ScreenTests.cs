@@ -226,6 +226,7 @@ public sealed class ScreenTests : IAsyncLifetime
         var page = _browser.Render<Bots>();
         Click(page, "5%");
         Shows(page, "All bots sell at 5% profit or at 5% loss");
+        Shows(page, "cost about 0.3%, so at 1% about 30% of your profit goes to costs.");
         Assert.Equal(0.05m, _engine.Snapshot!.SellAt);
     }
 
