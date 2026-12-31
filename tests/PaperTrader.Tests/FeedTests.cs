@@ -74,10 +74,23 @@ public class FeedTests
     public void Yahoo_quote_is_parsed_with_or_without_a_previous_close(string previous, double? reference)
     {
         using var json = JsonDocument.Parse(
-            """{"chart":{"result":[{"meta":{"regularMarketPrice":101.25,"regularMarketTime":1767254400""" + previous + "}}]}}");
-        var update = YahooClient.ParseQuote(json.RootElement, "ASML.AS");
+            """{"spark":{"result":[{"symbol":"ASML.AS","response":[{"meta":{"regularMarketPrice":101.25,"regularMarketTime":1767254400""" + previous + "}}]}]}}");
+        var update = Assert.Single(YahooClient.ParseQuotes(json.RootElement));
         Assert.Equal(new Quote("ASML.AS", 101.25m, new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero)), update.Quote);
         Assert.Equal((decimal?)reference, update.Reference);
+    }
+
+    [Fact]
+    public void Yahoo_instruments_without_a_price_do_not_stop_the_rest()
+    {
+        using var json = JsonDocument.Parse("""
+            {"spark":{"result":[
+            {"symbol":"AD.AS"},
+            {"symbol":"KPN.AS","response":[]},
+            {"symbol":"INGA.AS","response":[{"meta":{"regularMarketPrice":null,"regularMarketTime":1767254400}}]},
+            {"symbol":"ASML.AS","response":[{"meta":{"regularMarketPrice":101.25,"regularMarketTime":1767254400}}]}]}}
+            """);
+        Assert.Equal("ASML.AS", Assert.Single(YahooClient.ParseQuotes(json.RootElement)).Quote.Symbol);
     }
 
     private sealed class FakeYahoo : HttpMessageHandler

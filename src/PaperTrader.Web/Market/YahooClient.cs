@@ -26,26 +26,34 @@ public sealed class YahooClient(HttpClient http, TimeProvider clock) : IHistoryP
         return ParseDay(json.RootElement, instrument.IsCrypto);
     }
 
-    public async Task<PriceUpdate> GetQuoteAsync(string symbol, CancellationToken ct)
+    /// <summary>Asks for the prices of all these instruments in one request. An instrument without a usable price is left out.</summary>
+    public async Task<IReadOnlyList<PriceUpdate>> GetQuotesAsync(IEnumerable<string> symbols, CancellationToken ct)
     {
-        using var json = await GetAsync(symbol, "1d", "1d", ct);
-        return ParseQuote(json.RootElement, symbol);
+        using var json = await GetJsonAsync($"v7/finance/spark?symbols={Uri.EscapeDataString(string.Join(',', symbols))}&range=1d&interval=1d", ct);
+        return ParseQuotes(json.RootElement);
     }
 
-    private async Task<JsonDocument> GetAsync(string symbol, string range, string interval, CancellationToken ct)
+    private Task<JsonDocument> GetAsync(string symbol, string range, string interval, CancellationToken ct) =>
+        GetJsonAsync($"v8/finance/chart/{Uri.EscapeDataString(symbol)}?range={range}&interval={interval}", ct);
+
+    private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken ct)
     {
-        await using var stream = await http.GetStreamAsync(
-            $"v8/finance/chart/{Uri.EscapeDataString(symbol)}?range={range}&interval={interval}", ct);
+        await using var stream = await http.GetStreamAsync(path, ct);
         return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
     }
 
-    public static PriceUpdate ParseQuote(JsonElement root, string symbol)
+    public static IReadOnlyList<PriceUpdate> ParseQuotes(JsonElement root)
     {
-        var meta = Result(root).GetProperty("meta");
-        var time = DateTimeOffset.FromUnixTimeSeconds(meta.GetProperty("regularMarketTime").GetInt64());
-        decimal? reference = meta.TryGetProperty("chartPreviousClose", out var p) && p.ValueKind == JsonValueKind.Number
-            ? p.GetDecimal() : null;
-        return new PriceUpdate(new Quote(symbol, meta.GetProperty("regularMarketPrice").GetDecimal(), time), reference);
+        var updates = new List<PriceUpdate>();
+        foreach (var result in root.GetProperty("spark").GetProperty("result").EnumerateArray())
+        {
+            if (!result.TryGetProperty("response", out var response) || response.ValueKind != JsonValueKind.Array || response.GetArrayLength() == 0 ||
+                !response[0].TryGetProperty("meta", out var meta) ||
+                Amount(meta, "regularMarketPrice") is not { } price || Amount(meta, "regularMarketTime") is not { } time) continue;
+            var quote = new Quote(result.GetProperty("symbol").GetString()!, price, DateTimeOffset.FromUnixTimeSeconds((long)time));
+            updates.Add(new PriceUpdate(quote, Amount(meta, "chartPreviousClose")));
+        }
+        return updates;
     }
 
     /// <summary>Returns only days before <paramref name="today"/>, adjusted for dividends and splits.</summary>
@@ -120,6 +128,9 @@ public sealed class YahooClient(HttpClient http, TimeProvider clock) : IHistoryP
     }
 
     private static JsonElement Result(JsonElement root) => root.GetProperty("chart").GetProperty("result")[0];
+
+    private static decimal? Amount(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDecimal() : null;
 
     private static double? Number(JsonElement array, int index) =>
         array[index].ValueKind == JsonValueKind.Number && array[index].GetDouble() is > 0 and var v ? v : null;

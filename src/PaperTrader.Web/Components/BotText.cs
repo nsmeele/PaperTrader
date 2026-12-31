@@ -116,7 +116,7 @@ public static class BotText
     /// <summary>How often the bot looks at the price. Follows the feeds.</summary>
     public static string CheckRhythm(IStringLocalizer L, bool crypto) => crypto
         ? L["Crypto: day and night, at every new price. That is at most once a second."]
-        : L["Shares and funds: every minute while the exchange is open, on weekdays from 9:00 to 17:30. These prices can be 15 minutes behind."];
+        : L["Shares and funds: every 5 seconds while the exchange is open, on weekdays from 9:00 to 17:30. These prices can be 15 minutes behind."];
 
     /// <summary>The price at which the bot buys.</summary>
     public static string BuyPrice(IStringLocalizer L, Trigger t, bool hourly = false)
