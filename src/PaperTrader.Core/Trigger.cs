@@ -15,9 +15,8 @@ public sealed record Trigger(double Price, int Days, bool Above)
     public static Trigger? Find(IStrategy strategy, ReadOnlySpan<double> closes)
     {
         if (closes.Length < Math.Max(strategy.Warmup, 1) || strategy.WantsToBuy(closes)) return null;
-        var rule = strategy is OnHours hours ? hours.Rule : strategy;
         // Averages move slowly: one day would take an absurd price, so then look at thirty.
-        return Search(strategy, closes, 1) is var next && (rule is not MovingAverageCross || IsNear(next, closes[^1]))
+        return Search(strategy, closes, 1) is var next && (!strategy.MovesSlowly || IsNear(next, closes[^1]))
             ? next
             : Search(strategy, closes, LongRun);
     }

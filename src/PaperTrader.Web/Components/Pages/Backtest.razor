@@ -7,7 +7,7 @@
 <PageTitle>@L["Test a strategy"] · PaperTrader</PageTitle>
 <section class="hero">
     <h1>@L["Would this strategy have worked?"]</h1>
-    <p class="lead">@L["See what would have happened to {0} if you had followed a simple rule. The test uses real prices from the past; the future can turn out differently.", Format.EuroShort(10_000)]</p>
+    <p class="lead">@L["See what would have happened to {0} if you had followed a simple rule. The test uses real prices from the past; the future can turn out differently.", Format.EuroShort(BacktestOptions.DefaultCapital)]</p>
 </section>
 
 <form class="setup" @onsubmit="Start">
@@ -63,13 +63,17 @@
             <div><dt>@L["Following the rule"]</dt><dd>@Format.EuroShort(r.Outcome.Unseen.Curve[^1].Equity)</dd></div>
             <div><dt>@L["Buying once and keeping it"]</dt><dd>@Format.EuroShort(r.Outcome.UnseenBuyAndHold.Curve[^1].Equity)</dd></div>
         </dl>
-        <p class="muted">@L["What {0} invested on {1} would be worth now.", Format.EuroShort(10_000), Format.Date(r.Outcome.SplitDate)]</p>
+        <p class="muted">@L["What {0} invested on {1} would be worth now.", Format.EuroShort(BacktestOptions.DefaultCapital), Format.Date(r.Outcome.SplitDate)]</p>
         <div class="act">
-            <button class="@(r.Outcome.BeatsBuyAndHold ? "primary" : "")" disabled="@_busy" @onclick="UseAsBot">@L["Let a bot follow this rule for {0}", r.Fund]</button>
+            <button class="@(r.Outcome.BeatsBuyAndHold ? "primary" : "")" disabled="@(_busy || _command.Busy)" @onclick="UseAsBot">@L["Let a bot follow this rule for {0}", r.Fund]</button>
             <div role="status">
-                @if (_started is not null)
+                @if (_command.Notice is { Failed: true } refused)
                 {
-                    <p class="message good">@_started <a href="bots">@L["See what it is doing"]</a></p>
+                    <p class="message bad">@refused.Text</p>
+                }
+                else if (_command.Notice is { } started)
+                {
+                    <p class="message good">@started.Text <a href="bots">@L["See what it is doing"]</a></p>
                 }
             </div>
         </div>
@@ -93,7 +97,7 @@
             <p class="muted">@L["This rule was tested on hourly prices. Those go back about two years, so the result says less than a test over ten years."]</p>
         }
         <p class="muted">@L["Selling is an estimate: the test only knows the highest and lowest price of each day or hour, not which came first."]</p>
-        <p class="muted">@L["Costs: 0.1% per order plus 0.05% slippage. The last row is flattering, because the version was chosen on that period."]</p>
+        <p class="muted">@L["Costs: {0} per order plus {1} slippage. The last row is flattering, because the version was chosen on that period.", Format.PercentShort((decimal)TradingEngine.Costs.Fee), Format.PercentShort((decimal)TradingEngine.Costs.Slippage)]</p>
         </details>
     </section>
 }
@@ -105,7 +109,8 @@
     private string _symbol = Instrument.All[0].Symbol;
     private string _family = StrategyCatalog.All[0].Id;
     private bool _busy;
-    private string? _message, _started;
+    private string? _message;
+    private readonly Command _command = new();
     private string _running = Instrument.All[0].Symbol;
     private Shown? _result;
 
@@ -113,7 +118,8 @@
 
     private async Task Start()
     {
-        (_busy, _message, _started, _result, _running) = (true, null, null, null, _symbol);
+        (_busy, _message, _result, _running) = (true, null, null, _symbol);
+        _command.Clear();
         var (symbol, family, sellAt) = (_symbol, StrategyCatalog.Get(_family), SellAt);
         try
         {
@@ -135,15 +141,10 @@
         finally { _busy = false; }
     }
 
-    private async Task UseAsBot()
+    private Task UseAsBot()
     {
-        (_message, _started) = (null, null);
-        try
-        {
-            await Engine.SetBotAsync(_result!.Symbol, _result.Outcome.Best.Name);
-            _started = L["The bot is running for {0}.", _result.Fund];
-        }
-        catch (OrderRejectedException e) { _message = L[e.Template, e.Values]; }
+        var shown = _result!;
+        return _command.RunAsync(L, () => Engine.SetBotAsync(shown.Symbol, shown.Outcome.Best.Name), () => L["The bot is running for {0}.", shown.Fund]);
     }
 
     private RenderFragment Row(string name, BacktestResult r) =>

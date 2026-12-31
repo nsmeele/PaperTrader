@@ -1,7 +1,9 @@
 namespace PaperTrader.Core;
 
-public sealed record BacktestOptions(double StartCapital = 10_000, CostModel? Costs = null, double? StopLoss = null, double? TakeProfit = null)
+public sealed record BacktestOptions(double StartCapital = BacktestOptions.DefaultCapital, CostModel? Costs = null, double? StopLoss = null, double? TakeProfit = null)
 {
+    public const double DefaultCapital = 10_000;
+
     /// <summary>Sells at the same profit and loss, as the bots do.</summary>
     public static BacktestOptions LikeBots(decimal sellAt) => new(StopLoss: (double)sellAt, TakeProfit: (double)sellAt);
 
@@ -54,33 +56,33 @@ public static class Backtester
         for (var i = from; i < end; i++)
         {
             var today = candles[i];
-            var wantsToBuy = shares == 0 && i >= strategy.Warmup && strategy.WantsToBuy(closes.AsSpan(0, i));
-            if (shares == 0 && !wantsToBuy) blocked = false;
-
-            if (wantsToBuy && !blocked)
+            if (shares == 0)
             {
-                entryPrice = today.Open * (1 + costs.Slippage);
-                shares = cash / (entryPrice * (1 + costs.Fee));
-                costsPaid += shares * entryPrice * costs.Fee + shares * (entryPrice - today.Open);
-                cash = 0;
-                orders++;
+                var move = BotPolicy.Enter(i >= strategy.Warmup && strategy.WantsToBuy(closes.AsSpan(0, i)), blocked);
+                blocked = move == BotMove.WaitForDrop;
+                if (move == BotMove.Buy)
+                {
+                    entryPrice = today.Open * (1 + costs.Slippage);
+                    shares = cash / (entryPrice * (1 + costs.Fee));
+                    costsPaid += shares * entryPrice * costs.Fee + shares * (entryPrice - today.Open);
+                    cash = 0;
+                    orders++;
+                }
             }
 
             if (shares > 0)
             {
-                // A candle doesn't tell whether its high or its low came first. When both limits were hit, the loss is
-                // assumed to be first.
-                var floor = options.StopLoss is { } stop ? entryPrice * (1 - stop) : 0;
-                var target = options.TakeProfit is { } profit ? entryPrice * (1 + profit) : double.PositiveInfinity;
-                if (today.Low <= floor)
+                var limits = BotPolicy.LimitsFor(entryPrice, options.StopLoss, options.TakeProfit);
+                // After a gap past a limit, the order fills at the open instead of at the limit.
+                double? soldAt = limits.Check(today.Low, today.High) switch
                 {
-                    // A gap below the stop fills at the open, not at the stop price.
-                    Sell(Math.Min(today.Open, floor));
-                    blocked = true;
-                }
-                else if (today.High >= target)
+                    BotMove.StopLoss => Math.Min(today.Open, limits.StopLoss!.Value),
+                    BotMove.TakeProfit => Math.Max(today.Open, limits.TakeProfit!.Value),
+                    _ => null,
+                };
+                if (soldAt is { } price)
                 {
-                    Sell(Math.Max(today.Open, target));
+                    Sell(price);
                     blocked = true;
                 }
             }

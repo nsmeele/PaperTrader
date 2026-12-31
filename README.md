@@ -16,7 +16,7 @@ dotnet run --project src/PaperTrader.Web --launch-profile http
 
 Then head to http://localhost:5039. If you use Rider, pick the `PaperTrader.Web: http` run configuration.
 
-Run the tests with `dotnet test`.
+Run the tests with `dotnet test`. The .NET analyzers run with every build; CI fails on any warning, which you can check with `dotnet build --no-incremental -warnaserror`.
 
 ## What's inside
 
@@ -76,8 +76,8 @@ So no bot is proven to earn money. Selling at 10% profit is easy to follow, but 
 
 | Part | What it does |
 |---|---|
-| `PaperTrader.Core` | Strategies, backtester and portfolio, with no external dependencies |
-| `Web/Market` | Polls Yahoo Finance every minute for shares and ETFs, and streams crypto from Coinbase over a WebSocket |
+| `PaperTrader.Core` | Strategies, backtester and portfolio, with no external dependencies. `BotPolicy` holds how every bot buys and sells; the live bots and the backtest both use it |
+| `Web/Market` | Polls Yahoo Finance every minute for shares and ETFs, and streams crypto from Coinbase over a WebSocket. Each source is an `IPriceProvider`; past prices come from an `IHistoryProvider` |
 | `Web/Trading/TradingEngine` | Sole owner of the account. Prices and orders queue up in a `Channel` and are handled one at a time, so there are no locks |
 | `Web/Trading/Signals` | Keeps the price history and tells what a strategy makes of it |
 | `Web/Trading/AccountStore` | Saves everything to SQLite in `src/PaperTrader.Web/data/papertrader.db` |
@@ -86,7 +86,7 @@ So no bot is proven to earn money. Selling at 10% profit is easy to follow, but 
 
 Every sale also adds a row to the `Trades` table: when and for how much it was bought and sold, by which rule, on which numbers, and why it was sold. It is meant for training bots later, and stays when you start again with a fresh account.
 
-The database is created on first run. There are no migrations, so if you change the data model, delete the file and start afresh.
+The database is created on first run. There are no EF migrations: `Web/Trading/DatabaseUpgrade` brings older databases up to date at every start. If you change the data model, add a step there.
 
 ## Worth knowing
 

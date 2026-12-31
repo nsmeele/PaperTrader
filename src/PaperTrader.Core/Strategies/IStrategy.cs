@@ -25,6 +25,9 @@ public interface IStrategy
     /// <summary>True when it decides on completed hours; the closes it receives are then hourly.</summary>
     bool Hourly => false;
 
+    /// <summary>True when one closing price hardly changes the signal, as with long averages.</summary>
+    bool MovesSlowly => false;
+
     bool WantsToBuy(ReadOnlySpan<double> closes);
 
     /// <summary>The strategy that decides after these closes: itself, unless it picks another one each day or hour.</summary>

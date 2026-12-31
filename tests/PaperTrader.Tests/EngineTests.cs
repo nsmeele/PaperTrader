@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,25 +17,17 @@ internal sealed class Clock : TimeProvider
 public sealed class EngineTests : IAsyncLifetime
 {
     private const string Btc = "BTC-EUR";
+    private const string Sol = "SOL-EUR";
     private const string Trend = "Moving averages 5/50";
 
-    private sealed class Factory(string connection) : IDbContextFactory<TradingDb>
-    {
-        public TradingDb CreateDbContext() => new(new DbContextOptionsBuilder<TradingDb>().UseSqlite(connection).Options);
-    }
-
     private readonly Clock _clock = new();
-    private readonly SqliteConnection _keepAlive;
+    private readonly TestDatabase _database = new();
     private readonly AccountStore _store;
     private TradingEngine _engine;
 
     public EngineTests()
     {
-        // A named in-memory database lives as long as one connection stays open.
-        var connection = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
-        _keepAlive = new SqliteConnection(connection);
-        _keepAlive.Open();
-        _store = new AccountStore(new Factory(connection));
+        _store = new AccountStore(_database);
         _engine = NewEngine();
     }
 
@@ -44,7 +37,39 @@ public sealed class EngineTests : IAsyncLifetime
     {
         await _engine.StopAsync(default);
         _engine.Dispose();
-        _keepAlive.Dispose();
+        _database.Dispose();
+    }
+
+    /// <summary>Loses its connection once, then delivers one price.</summary>
+    private sealed class ShakyProvider(DateTimeOffset now) : IPriceProvider
+    {
+        private int _connections;
+        public IReadOnlyList<Instrument> Asked { get; private set; } = [];
+        public PriceSource Source => PriceSource.Coinbase;
+
+        public async IAsyncEnumerable<PriceUpdate> StreamAsync(IReadOnlyList<Instrument> instruments, [EnumeratorCancellation] CancellationToken ct)
+        {
+            Asked = instruments;
+            if (++_connections == 1) throw new IOException("connection lost");
+            yield return new PriceUpdate(new Quote(Btc, 123, now), null);
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Price_feed_reconnects_and_asks_each_source_for_its_own_instruments()
+    {
+        var arrived = new TaskCompletionSource();
+        _engine.Changed += () =>
+        {
+            if (_engine.Snapshot!.Instruments.Any(i => i.Instrument.Symbol == Btc && i.Quote?.Price == 123)) arrived.TrySetResult();
+        };
+        var provider = new ShakyProvider(_clock.Now);
+        using var feed = new PriceFeed([provider], _engine, _clock, NullLogger<PriceFeed>.Instance);
+        await feed.StartAsync(default);
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await feed.StopAsync(default);
+        Assert.Equal(Instrument.All.Where(i => i.IsCrypto), provider.Asked);
     }
 
     private TradingEngine NewEngine() => new(_store, _clock, NullLogger<TradingEngine>.Instance);
@@ -79,7 +104,7 @@ public sealed class EngineTests : IAsyncLifetime
         return _engine.Snapshot!;
     }
 
-    private static InstrumentView View(EngineSnapshot s) => s.Instruments.Single(i => i.Instrument.Symbol == Btc);
+    private static InstrumentView View(EngineSnapshot s, string symbol = Btc) => s.Instruments.Single(i => i.Instrument.Symbol == symbol);
 
     [Fact]
     public async Task Orders_and_bots_survive_a_restart()
@@ -94,7 +119,7 @@ public sealed class EngineTests : IAsyncLifetime
         Assert.InRange(s.Cash, 9000m, 9000.01m);
         Assert.NotNull(position);
         Assert.Equal(position, View(s).Position);
-        Assert.Equal(Trend, View(s).Bot);
+        Assert.Equal(Trend, View(s).Bot?.Strategy);
         Assert.Single(s.Fills);
     }
 
@@ -132,7 +157,7 @@ public sealed class EngineTests : IAsyncLifetime
         var s = await Settled();
         Assert.NotNull(View(s).Position);
         Assert.Single(s.Fills);
-        Assert.Equal(BotStatus.Invested, View(s).BotStatus);
+        Assert.Equal(BotStatus.Invested, View(s).Bot?.Status);
     }
 
     [Fact]
@@ -171,7 +196,7 @@ public sealed class EngineTests : IAsyncLifetime
         Price(110);
         var held = View(await Settled());
         Assert.NotNull(held.Position); // the purchase price includes slippage
-        Assert.InRange(held.TakeProfitPrice!.Value, 110.01m, 110.1m);
+        Assert.InRange(held.Bot!.Sale!.TakeProfit, 110.01m, 110.1m);
         Price(110.1m);
         Price(105);
         var s = await Settled();
@@ -251,7 +276,7 @@ public sealed class EngineTests : IAsyncLifetime
         await _engine.SetBotAsync(Btc, "Hourly dip 24 (2%)");
         History(rising: true);
         Price(100);
-        Assert.Equal(BotStatus.NoHistory, View(await Settled()).BotStatus);
+        Assert.Equal(BotStatus.NoHistory, View(await Settled()).Bot?.Status);
         Hours(95);
         Assert.NotNull(View(await Settled()).Position);
         _clock.Now += TimeSpan.FromHours(1);
@@ -259,7 +284,7 @@ public sealed class EngineTests : IAsyncLifetime
         Hours(101);
         Assert.Null(View(await Settled()).Position);
         _clock.Now += TimeSpan.FromHours(5);
-        Assert.Equal(BotStatus.NoHistory, View(await Settled()).BotStatus);
+        Assert.Equal(BotStatus.NoHistory, View(await Settled()).Bot?.Status);
     }
 
     [Fact]
@@ -282,8 +307,8 @@ public sealed class EngineTests : IAsyncLifetime
         Days(0.01);
         var s = await Settled();
         Assert.NotNull(View(s).Position);
-        Assert.Equal("Best rule 120", View(s).Bot);
-        Assert.Equal("Moving averages 50/200", View(s).BotView!.Strategy.Name);
+        Assert.Equal("Best rule 120", View(s).Bot?.Strategy);
+        Assert.Equal("Moving averages 50/200", View(s).Bot!.View!.Strategy.Name);
         Assert.Equal("Moving averages 50/200", s.BotEvents.Single(e => e.Kind == BotEventKind.Chose).Strategy);
 
         await Restart();
@@ -340,7 +365,7 @@ public sealed class EngineTests : IAsyncLifetime
         _engine = NewEngine();
         await _engine.StartAsync(default);
         var view = View(await Settled());
-        Assert.Equal(TradingEngine.TraderRule, view.Bot);
+        Assert.Equal(TradingEngine.TraderRule, view.Bot?.Strategy);
         Assert.NotNull(view.Position);
     }
 
@@ -399,7 +424,7 @@ public sealed class EngineTests : IAsyncLifetime
         await Restart();
         var s = await Settled();
         Assert.False(s.Trader);
-        Assert.Equal(Trend, View(s).Bot);
+        Assert.Equal(Trend, View(s).Bot?.Strategy);
     }
 
     [Fact]
@@ -413,7 +438,7 @@ public sealed class EngineTests : IAsyncLifetime
         _engine = NewEngine();
         await _engine.StartAsync(default);
         await _engine.SetBotAsync("SOL-EUR", Trend);
-        Assert.Equal("RSI 14 (30)", View(await Settled()).Bot);
+        Assert.Equal("RSI 14 (30)", View(await Settled()).Bot?.Strategy);
     }
 
     [Fact]
@@ -468,7 +493,7 @@ public sealed class EngineTests : IAsyncLifetime
         Price(101);
         var s = await Settled();
         Assert.Equal([BotEventKind.Waiting, BotEventKind.Started], s.BotEvents.Select(e => e.Kind));
-        var reading = View(s).BotView!.Reading;
+        var reading = View(s).Bot!.View!.Reading;
         Assert.Equal(reading, s.BotEvents[0].Reading);
         Assert.True(reading.Now < reading.Limit);
 
@@ -484,7 +509,7 @@ public sealed class EngineTests : IAsyncLifetime
         await _engine.SetBotAsync(Btc, Trend);
         History(rising: true);
         Price(100);
-        Assert.InRange(View(await Settled()).StopLossPrice!.Value, 90m, 90.1m);
+        Assert.InRange(View(await Settled()).Bot!.Sale!.StopLoss, 90m, 90.1m);
         Price(89);
         await _engine.SetBotAsync(Btc, null);
         BotEventKind[] expected = [BotEventKind.Stopped, BotEventKind.StopLoss, BotEventKind.Bought, BotEventKind.Started];
@@ -599,13 +624,13 @@ public sealed class EngineTests : IAsyncLifetime
         Price(100);
         var view = View(await Settled());
         Assert.Null(view.Position);
-        Assert.Equal(BotStatus.Blocked, view.BotStatus);
+        Assert.Equal(BotStatus.Blocked, view.Bot?.Status);
     }
 
     [Fact]
     public async Task Bot_status_follows_what_the_bot_is_doing()
     {
-        async Task Expect(BotStatus status) => Assert.Equal(status, View(await Settled()).BotStatus);
+        async Task Expect(BotStatus status) => Assert.Equal(status, View(await Settled()).Bot?.Status);
 
         await _engine.SetBotAsync(Btc, Trend);
         await Expect(BotStatus.NoHistory);
@@ -717,8 +742,81 @@ public sealed class EngineTests : IAsyncLifetime
 
     private void Sql(string sql)
     {
-        using var command = _keepAlive.CreateCommand();
+        using var command = _database.Connection.CreateCommand();
         command.CommandText = sql;
         command.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public async Task Several_positions_survive_a_restart_and_are_sold_one_by_one()
+    {
+        Price(100);
+        Price(20, Sol);
+        await _engine.BuyAsync(Btc, 1000);
+        await _engine.BuyAsync(Sol, 2000);
+        var before = await Settled();
+        await Restart();
+        var s = await Settled();
+        Assert.NotNull(View(s).Position);
+        Assert.NotNull(View(s, Sol).Position);
+        Assert.Equal(View(before).Position, View(s).Position);
+        Assert.Equal(View(before, Sol).Position, View(s, Sol).Position);
+
+        Price(100);
+        await _engine.SellAsync(Btc);
+        await Restart();
+        s = await Settled();
+        Assert.Null(View(s).Position);
+        Assert.Equal(View(before, Sol).Position, View(s, Sol).Position);
+    }
+
+    [Fact]
+    public async Task Bot_sells_only_the_position_that_reached_its_limit()
+    {
+        foreach (var symbol in new[] { Btc, Sol })
+        {
+            await _engine.SetBotAsync(symbol, Trend);
+            History(rising: true, symbol: symbol);
+            Price(100, symbol);
+        }
+        Price(105, Sol);
+        Price(89);
+        var s = await Settled();
+        Assert.Null(View(s).Position);
+        Assert.NotNull(View(s, Sol).Position);
+        Assert.Equal(3, s.Fills.Count);
+        Assert.Equal((Btc, OrderReason.StopLoss), (s.Fills[0].Symbol, s.Fills[0].Reason));
+    }
+
+    [Fact]
+    public async Task Daily_loss_is_measured_over_all_positions_together()
+    {
+        Price(100);
+        Price(100, Sol);
+        await _engine.BuyAsync(Btc, 2400);
+        await _engine.BuyAsync(Sol, 2400);
+        Price(140, Sol);
+        Price(70);
+        Assert.False((await Settled()).BuyingPaused); // the profit on one makes up for the loss on the other
+        Price(100, Sol);
+        Assert.True((await Settled()).BuyingPaused);
+    }
+
+    [Fact]
+    public async Task Account_value_is_recorded_once_every_position_has_a_price()
+    {
+        Price(100);
+        Price(100, Sol);
+        await _engine.BuyAsync(Btc, 1000);
+        await _engine.BuyAsync(Sol, 1000);
+        var recorded = (await Settled()).Values.Count;
+        await Restart();
+        _clock.Now += TimeSpan.FromDays(1);
+        Price(110);
+        Assert.Equal(recorded, (await Settled()).Values.Count);
+        Price(120, Sol);
+        var s = await Settled();
+        Assert.Equal(recorded + 1, s.Values.Count);
+        Assert.Equal(s.Value, s.Values[^1].Value);
     }
 }

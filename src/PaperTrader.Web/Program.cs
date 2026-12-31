@@ -28,13 +28,15 @@ builder.Services.AddSingleton(services => new YahooClient(
         DefaultRequestHeaders = { { "User-Agent", "Mozilla/5.0" } },
     },
     services.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<IHistoryProvider>(services => services.GetRequiredService<YahooClient>());
+builder.Services.AddSingleton<IPriceProvider, YahooPrices>();
+builder.Services.AddSingleton<IPriceProvider, CoinbasePrices>();
 
 builder.Services.AddSingleton<TradingEngine>();
 builder.Services.AddHostedService(services => services.GetRequiredService<TradingEngine>());
 builder.Services.AddHostedService<HistoryFeed>();
 builder.Services.AddHostedService<HourFeed>();
-builder.Services.AddHostedService<YahooFeed>();
-builder.Services.AddHostedService<CoinbaseFeed>();
+builder.Services.AddHostedService<PriceFeed>();
 
 var app = builder.Build();
 

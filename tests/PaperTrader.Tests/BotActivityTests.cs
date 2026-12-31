@@ -81,8 +81,13 @@ public class BotActivityTests
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         var instrument = Instrument.All[0];
         var position = paid is { } p ? new Position(instrument.Symbol, 1, p) : null;
+        var bot = new BotInfo("Breakout 55/20", BotStatus.Waiting, ByTrader: false, Budget: 2500)
+        {
+            Trigger = trigger,
+            Sale = paid is { } cost ? new SellPlan(cost * 0.9m, cost * 1.1m, cost * -0.1m, cost * 0.1m) : null,
+        };
         var view = new InstrumentView(instrument, new Quote(instrument.Symbol, price, DateTimeOffset.UnixEpoch), null, true,
-            position, position is null ? 0 : price, position is null ? 0 : price - position.AveragePrice, 2500, "Breakout 55/20", BotStatus.Waiting, null, paid * 0.9m, trigger) { TakeProfitPrice = paid * 1.1m, ProfitAtTakeProfit = paid * 0.1m, ProfitAtStopLoss = paid * -0.1m };
+            position, position is null ? 0 : price, position is null ? 0 : price - position.AveragePrice, 2500, bot);
         return await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BotBoard>(
             ParameterView.FromDictionary(new Dictionary<string, object?> { ["Bots"] = new[] { view } }))).ToHtmlString());
     }

@@ -119,6 +119,29 @@ public class IndicatorTests
     }
 }
 
+public class BotPolicyTests
+{
+    [Theory]
+    [InlineData(false, false, BotMove.Wait)]
+    [InlineData(false, true, BotMove.Wait)] // the signal dropped, so the next one counts again
+    [InlineData(true, true, BotMove.WaitForDrop)]
+    [InlineData(true, false, BotMove.Buy)]
+    public void Buys_on_a_signal_unless_it_just_sold(bool wantsToBuy, bool blocked, BotMove expected) =>
+        Assert.Equal(expected, BotPolicy.Enter(wantsToBuy, blocked));
+
+    [Theory]
+    [InlineData(90, 90, BotMove.StopLoss)]
+    [InlineData(91, 109, BotMove.Hold)]
+    [InlineData(110, 110, BotMove.TakeProfit)]
+    [InlineData(80, 120, BotMove.StopLoss)] // both hit: the loss is assumed to be first
+    public void Sells_at_the_limits_only(int low, int high, BotMove expected) =>
+        Assert.Equal(expected, BotPolicy.LimitsFor<decimal>(100, 0.10m, 0.10m).Check(low, high));
+
+    [Fact]
+    public void Keeps_what_it_has_without_limits() =>
+        Assert.Equal(BotMove.Hold, BotPolicy.LimitsFor<double>(100, null, null).Check(1, 1000));
+}
+
 public class BacktesterTests
 {
     private static readonly BacktestOptions Free = new(1000, CostModel.Free);
@@ -304,7 +327,7 @@ public class BacktesterTests
 public class PortfolioTests
 {
     private static readonly Dictionary<string, decimal> Prices = new() { ["A"] = 100 };
-    private static Quote At(decimal price) => new("A", price, DateTimeOffset.UnixEpoch);
+    private static Quote At(decimal price, string symbol = "A") => new(symbol, price, DateTimeOffset.UnixEpoch);
     private static Portfolio New(CostModel? costs = null) => new(10_000, [], costs ?? CostModel.Free, new RiskLimits());
 
     [Fact]
@@ -346,7 +369,7 @@ public class PortfolioTests
         var p = New(new CostModel());
         Assert.Null(p.ProfitAt("A", 110));
         p.Buy(At(100), 1000, Prices, "test");
-        foreach (var price in new[] { p.StopLossPrice("A"), p.TakeProfitPrice("A") })
+        foreach (var price in new[] { p.SellLimits("A")?.StopLoss, p.SellLimits("A")?.TakeProfit })
         {
             var expected = p.ProfitAt("A", price);
             Assert.Equal(expected, p.Sell(At(price!.Value), "test").RealizedProfit);
@@ -406,7 +429,67 @@ public class PortfolioTests
     {
         var p = New();
         p.Buy(At(100), 1000, Prices, "test");
-        Assert.Equal((90, 110), (p.StopLossPrice("A"), p.TakeProfitPrice("A")));
-        Assert.Null(p.TakeProfitPrice("B"));
+        Assert.Equal(new SellLimits<decimal>(90, 110), p.SellLimits("A"));
+        Assert.Null(p.SellLimits("B"));
+    }
+
+    [Fact]
+    public void Selling_one_position_leaves_the_others_alone()
+    {
+        var p = New();
+        p.Buy(At(100), 1000, Prices, "test");
+        p.Buy(At(50, "B"), 2000, Prices, "test");
+        var fill = p.Sell(At(120), "test");
+        Assert.Equal(200, fill.RealizedProfit);
+        Assert.Equal(8200, p.Cash);
+        Assert.Equal(new Position("B", 40, 50), Assert.Single(p.Positions));
+    }
+
+    [Fact]
+    public void Account_value_counts_every_position_at_its_own_price()
+    {
+        var p = New();
+        p.Buy(At(100), 1000, Prices, "test");
+        p.Buy(At(50, "B"), 2000, Prices, "test");
+        p.Buy(At(10, "C"), 500, Prices, "test");
+        // Cash 6500, A 10 x 120, B 40 x 45, and C without a price at the 500 it cost.
+        Assert.Equal(10_000, p.Equity(new Dictionary<string, decimal> { ["A"] = 120, ["B"] = 45 }));
+    }
+
+    [Fact]
+    public void Position_limit_is_a_share_of_the_whole_account()
+    {
+        var p = New();
+        p.Buy(At(100), 2500, Prices, "test");
+        Assert.Equal(0, p.MaxBuyAmount("A", Prices));
+        Assert.Equal(2500, p.MaxBuyAmount("B", Prices));
+        // A doubles: the account is worth 12,500, so there is more room for B but still none for A.
+        var risen = new Dictionary<string, decimal> { ["A"] = 200 };
+        Assert.Equal(0, p.MaxBuyAmount("A", risen));
+        Assert.Equal(3125, p.MaxBuyAmount("B", risen));
+    }
+
+    [Fact]
+    public void Positions_share_the_same_cash()
+    {
+        var p = New();
+        foreach (var symbol in new[] { "A", "B", "C" }) p.Buy(At(100, symbol), 2500, Prices, "test");
+        p.Buy(At(100, "D"), 2000, Prices, "test");
+        Assert.Equal(500, p.MaxBuyAmount("E", Prices));
+        var error = Assert.Throws<OrderRejectedException>(() => p.Buy(At(100, "E"), 501, Prices, "test"));
+        Assert.StartsWith("Not enough cash", error.Message);
+        Assert.Equal(4, p.Positions.Count);
+    }
+
+    [Fact]
+    public void Profits_of_all_sales_add_up_to_what_the_account_gained()
+    {
+        var p = New(new CostModel(0.01, 0.01));
+        p.Buy(At(100), 1000, Prices, "test");
+        p.Buy(At(50, "B"), 2000, Prices, "test");
+        var profit = p.Sell(At(120), "test").RealizedProfit;
+        var loss = p.Sell(At(45, "B"), "test").RealizedProfit;
+        Assert.True(profit > 0 && loss < 0);
+        Assert.Equal(p.Cash - 10_000, profit + loss, 10);
     }
 }

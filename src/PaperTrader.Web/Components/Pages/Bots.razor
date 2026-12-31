@@ -14,9 +14,9 @@ else
     var bought = s.Instruments.Where(i => i is { InBotHands: true, Position: not null }).ToList();
     // Without money, or on a day without buying, a bot can't buy however close the price is.
     var closest = s.Instruments
-        .Where(i => i.Position is not null || (!s.BuyingPaused && i.BotBudget >= TradingEngine.SmallestBotOrder))
+        .Where(i => i.Position is not null || (!s.BuyingPaused && i.Bot?.Budget >= TradingEngine.SmallestBotOrder))
         .Where(i => i.Bot is not null && BotText.ToGo(L, i) != "")
-        .MinBy(i => Math.Abs(i.Goal!.Value / i.Quote!.Value.Price - 1));
+        .MinBy(i => Math.Abs(i.Bot!.Goal!.Value / i.Quote!.Value.Price - 1));
 
     <section class="hero panel">
         <h1 class="@(closest is null && bought.Count == 0 ? "" : "small")">@L["What your bots are doing"]</h1>
